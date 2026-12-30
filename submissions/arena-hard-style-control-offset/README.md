@@ -97,10 +97,10 @@ $$\hat\beta^{\mathrm{mc}}_m - \hat\beta^{\mathrm{mc}}_b = (\hat\beta^{\mathrm{eq
 
 ### 附件清单
 
-- `evidence/verify_arena_hard_style_control.py`：来源为投稿人原创（基于公开数学公式与 `lmarena/arena-hard-auto` `show_result.py` / `utils/math_utils.py` 逻辑独立重写）；用途为离线零依赖复算合成对照、最小反例、仅缩放检验，并支持通过 `--repo-path` 复算仓库内置 `data/arena-hard-v2.0/` 数据与基线克隆检验；可公开，按 MITNC-1.0（No Claude）授权。无其他第三方数据文件附带。
+- [`evidence/verify_arena_hard_style_control.py`](evidence/verify_arena_hard_style_control.py)：来源为投稿人原创（基于公开数学公式与 `lmarena/arena-hard-auto` `show_result.py` / `utils/math_utils.py` 逻辑独立重写）；用途为离线零依赖复算合成对照、最小反例、仅缩放检验，并支持通过 `--repo-path` 复算仓库内置 `data/arena-hard-v2.0/` 数据与基线克隆检验；可公开，按 MITNC-1.0（No Claude）授权。无其他第三方数据文件附带。
 
 ### AI 参与与利益关系声明
 
-- **AI 参与**：本调查与文稿起草在 Google Antigravity 环境下使用 Gemini 模型协助完成公式复推、代码路径定位、复算脚本编写与文字整理，并经过另一名独立 AI 核查员对抗复核；**未使用 Claude**。所有结论仍需人类维护者与读者按固定来源复核。
+- **AI 参与**：本调查与文稿起草在 Google Antigravity 环境下使用 Gemini 模型协助完成公式复推、代码路径定位、复算脚本编写与文字整理，并经过另一 AI 会话交叉自查（不计作人工独立复核）；**未使用 Claude**。所有结论仍需人类维护者与读者按固定来源复核。
 - **利益关系**：独立投稿人，与 Arena-Hard / LMArena 作者团队无利益冲突。
 - **许可**：原创代码和文档按 MITNC-1.0（No Claude）提供，原创数据按 CC BY 4.0 提供，第三方论文与仓库材料保留其原始许可。
