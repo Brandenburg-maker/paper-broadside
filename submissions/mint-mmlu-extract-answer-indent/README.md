@@ -2,105 +2,123 @@
 
 ## 一句话标题
 
-MINT 评测器提前退出选项解析循环，把答错的 MMLU 题目判成答对
+MINT 重评旧回答，Llama 2 70B 两版的反馈增益换了顺序
 
 ## 一分钟读懂
 
-MINT 测试大模型多轮使用工具和吸收反馈的能力，其中 76 道是选择题 MMLU。如果标准答案是 A，模型却写下 C) France，因为程序缩进写错，它只检查了有没有 A)，找不到就把整句话原样拿去判断字母 a 是否在句子里，结果 France 里带个 a 就被算成答对。我们在公开日志里重判全部 23,940 条记录，发现 958 次误判，涉及表 3 的部分排名变化。这属于实现缺陷，并非刻意造假。
+MINT 想知道，模型拿到 GPT-4 的反馈后能多解出几题。假设正确选项是 A，模型却答 C) Cat。主分支的评分器可能把 Cat 里的 a 当成选了 A。作者在另一个分支改过这段代码。把两种评分器用在同一批旧回答上，Llama 2 70B 基础版原先比对话版多提升 1 题，重评后少提升 2 题。做两次减法就能核对。基础版答对的总数仍较高，如果当时能继续答，结果还不确定。
 
 ## 原说法
 
-MINT 论文 v3 版（ICLR 2024）第 2 节与表 1 将 MMLU 的 76 道四选一题纳入推理子集（316 题）和总分（586 题），表 3 据此比较各模型在无反馈和有 GPT-4 反馈下的成功率与提升幅度。评测代码通过 MultipleChoiceTask 类提取选项字母并判分。
+MINT 第 3.3 节说，在 Llama 2 系列中，经过人类反馈强化学习的对话版，获得 GPT-4 反馈后的成功率和提升幅度都低于同尺寸基础版。表 3 每题最多 5 轮。70B 基础版和对话版的提升分别为 8.9 和 8.7 个百分点，对应存档中净增 52 和 51 题。
 
 ## 动手核对
 
-模拟 mint/tasks/reasoning.py 第 68 至 77 行的循环：对字母表逐个检查 l+")" 是否出现在答案里，把 else: return solution 放进循环内。输入标准答案 ref="a"、模型输出 sol="C) France"。想一想，第一次检查 l="a" 不命中时会返回什么？再用后续规则 "a" in 返回值 判分，结果是 True 还是 False？
+只换评分器，保持旧回答不变。两版每种设置各做 586 题。重评后，基础版没有 GPT-4 反馈时成功 154 题，获得反馈时 205 题。对话版对应 101 和 154 题。先算 205 减 154，再算 154 减 101。与原来基础版 52 题、对话版 51 题相比，哪一版提升更大？
 
 ## 核对结果
 
-公开日志静态重判（未重跑 LLM）：仅移出 else（修复 A），复现原判 23,940/23,940（100%），检出 958 假阳性、0 假阴性（占原成功 12.90%）。max1 从 12.26% 降至 10.55%（70 误判）。表 3 LLaMA-2 13B RLHF 有反馈 MMLU 从 50.00% 降至 31.58%。
+按存档重评，基础版净增 51 题，对话版净增 53 题，分别提升 8.70 和 9.04 个百分点。按表 3 全部 21 行的未舍入增益排序，基础版从第 10 到第 11，对话版从并列第 11 到第 10。若只扣像 C) Cat 这样标号唯一、文字也完整对应同一错项的样本，两版净增 50 和 52 题。
 
 ## 证据边界
 
-表 3 对应的 max5 设置允许提交两次答案，958 条误判中有 802 条发生在第 1 次并提前结束，若重跑模型可能部分改对，因此静态重判不等于真实重跑得分。修复 A 后，无右括号的输出仍会落入子串包含判断。未认证 GitHub 接口受 403 限流，未能穷尽历史 issue。这仅是代码缩进 bug，不支持任何学术不端指控。
+原判可能想兼容自由文字，作者的修订也会把答案正文里的括号误认成选项。固定已有动作，只让仍有机会的记录补答，基础版净增可为 50 至 53 题，对话版 52 至 54 题，范围重叠。没有重跑模型，不能断言重新评测一定换位，也不能据此归因于训练方式。
 
 ## 来源定位
 
-https://arxiv.org/abs/2309.10691v3 arXiv v3（ICLR 2024，2024-03-12）表 1、表 3、表 4；https://github.com/xingyaoww/mint-bench commit 3f7f12c10bf763be1e6dbdeb42feb57624121f61 mint/tasks/reasoning.py:68-77、79-83、85-105 及 mint/configs/config_variables.py:24
+https://arxiv.org/pdf/2309.10691v3 第7页§3.3、第8页表3
+https://github.com/xingyaoww/mint-bench/blob/3f7f12c10bf763be1e6dbdeb42feb57624121f61/mint/tasks/reasoning.py#L68-L105 主分支判分
+https://github.com/xingyaoww/mint-bench/commit/8eda5988d087cf2ba4d5dd5e759e2dcfe1bce19f 作者修订
+https://github.com/xingyaoww/mint-bench/tree/3f7f12c10bf763be1e6dbdeb42feb57624121f61/data/outputs 两版70B的max5记录
 
 ## 调查记录
 
-### 论文与代码版本
+### 先核对两次减法
 
-- 论文：[arXiv:2309.10691v3](https://arxiv.org/abs/2309.10691v3)（ICLR 2024 正式版，2024-03-12；无 v4，访问日期 2026-12-30）。表 1 列出 MMLU 共 76 题，占 Reasoning 316 题和总计 586 题。
-- 代码仓库：[xingyaoww/mint-bench](https://github.com/xingyaoww/mint-bench) 固定提交 `3f7f12c10bf763be1e6dbdeb42feb57624121f61`（2024-06-04，提交说明为 `"fix reasoning task eval check"`，但缺陷仍存在）。
-- 生效配置：`mint/configs/config_variables.py:24` 将 `"mmlu"` 映射为 `{"class": "MultipleChoiceTask", "type": "reasoning"}`。
-- 关键实现：`mint/tasks/reasoning.py:68-77`（`extract_answer`）、`79-83`（`compare_w_digits`）、`85-105`（`success`）。
-- 论文表 3（`tables/feedback.tex`）及网站 JSON（`website/data/sr_{without,with}_feedback.json`）与仓库提交的 `data/outputs/` 原始日志核对一致（误差在四舍五入 0.05 个百分点以内）。
+同一个模型在有、无 GPT-4 自然语言反馈两种设置下各做一遍。下文简称有反馈和无反馈。无反馈时仍可能收到答错提醒。反馈增益是两次成功率之差。分母同为 586，所以可以先减成功数，再除以 586。净增不等于逐题由错变对的数量。两次运行中可能也有题由对变错。
 
-### 缺陷路径与最小对照样例
+下表取自[逐行汇总](evidence/ranks.csv)的仓库版，表 3，总分列。模型 11 为 Llama-2-70b-hf，模型 12 为 Llama-2-70b-chat-hf。原始与重评两栏都按“有反馈减无反馈”排列。最后一栏只改变仍有机会的后续回答。
 
-在 `mint/tasks/reasoning.py:68-77` 中，`else: return solution` 被误缩进到 `for l in "abcdefghijklmnopqrstuvwxyz":` 循环内部，导致循环仅检查 `l = 'a'` 就直接返回原始字符串 `solution`：
+| 模型 | 仓库运行号，无反馈 / 有反馈 | 原始净增 | 只换选项解析后的净增 | 只扣下文 410 条中的对应项 | 可补答范围 |
+|---|---|---|---|---|---|
+| 70B 基础版 | 115 / 116 | 207 − 155 = 52 | 205 − 154 = 51 | 205 − 155 = 50 | 50 至 53 |
+| 70B 对话版 | 109 / 110 | 156 − 105 = 51 | 154 − 101 = 53 | 156 − 104 = 52 | 52 至 54 |
 
-```python
-def extract_answer(self, solution: str) -> Optional[str]:
-    solution = solution.lower().strip()
-    for l in "abcdefghijklmnopqrstuvwxyz":
-        if f"{l})" in solution or f"{l} )" in solution:
-            print("SOLUTION", l)
-            return l
-        else:
-            print("SOLUTION", solution)
-            return solution
-```
+基础版的有反馈总分仍高于对话版。第 3.3 节同时谈总分和增益，只有这里比较的增益次序改变。按表内 16 个开放模型分别排，两版由第 7 和并列第 8 变为第 8 和第 7。会议附件中这四组也给出相同计数。两份存档有重叠，不能看作两次独立实验。
 
-当模型输出非 A 选项（如 `C) France`）时，函数返回整串 `'c) france'`。随后 `compare_w_digits`（第 79–83 行）在非纯数字情况下执行 `reference in answer`，只要正确答案字母（如 `a`、`b`、`c`、`d`）出现在选项正文里就会误判为 `True`；此外 `success`（第 85–105 行）在遍历 `wrong_option_list` 时原地 `remove`。
+### 作者已改过，先区分代码和成绩
 
-最小验证样例（由附件脚本实测）：
+[正式论文](https://proceedings.iclr.cc/paper_files/paper/2024/file/8a0d3ae989a382ce6e50312bc35bf7e1-Paper-Conference.pdf)第 3 页 §2.1 写了答对、用完两次提交或总轮数到限就停止。第 4 页表 1 的推理题为 48 + 43 + 100 + 76 + 49 = 316，另有决策 134、代码 136，共 586。这里仅重新判 76 道 MMLU 选择题，其他任务沿用各自存档。
 
-| 类型 | 标准答案 | 模型输出 | 原代码提取 / 判分 | 修复 A 提取 / 判分 |
-|---|---|---|---|---|
-| 正常对照（正确 A） | `a` | `A) Germany` | `'a'` / `True` | `'a'` / `True` |
-| 正常对照（错选 B，不含 a） | `a` | `B) Dog` | `'b) dog'` / `False` | `'b'` / `False` |
-| 最小反例（错选 C，含 a） | `a` | `C) France` | `'c) france'` / `True` | `'c'` / `False` |
-| 最小反例（错选 D，含 c） | `c` | `D) K2Cr2O7` | `'d) k2cr2o7'` / `True` | `'d'` / `False` |
-| 最小反例（错选 C，含 d） | `d` | `C ) identity modulo 10` | `'c ) identity modulo 10'` / `True` | `'c'` / `False` |
+- [作者在 eval 分支的修订](https://github.com/xingyaoww/mint-bench/commit/8eda5988d087cf2ba4d5dd5e759e2dcfe1bce19f)已于 2023 年 10 月移出循环内的兜底返回。本稿补的是修订的量化影响。[该分支末端](https://github.com/xingyaoww/mint-bench/tree/b1abe701a08aa9c5d347c952551aed9991d2325b)的 157 份 MMLU 结果与主分支同路径文件逐一相同，没有找到这批模型改完后重新作答的记录。
+- [主分支 3f7f12c](https://github.com/xingyaoww/mint-bench/commit/3f7f12c10bf763be1e6dbdeb42feb57624121f61)和[上游议题 6](https://github.com/xingyaoww/mint-bench/issues/6#issuecomment-2146541766)处理的是另一类任务的负数容差。[另一次修订](https://github.com/xingyaoww/mint-bench/commit/cc4fbc1fce2ced593db41bde595aed27ca723a61)针对 TheoremQA。两者都没有把上面的 MMLU 改法放进所查主分支。
+- 截至 2026-12-30，通过认证 GitHub API 核对了 3 个分支、主分支 86 条提交、6 个议题条目（含 2 个 PR）、12 条会话评论、代码评论、标签和发布页，另查了修订所在分支的历史及关联 PR。没有查到随该修订发布的替代表格。OpenReview 讨论页要求浏览器验证，未能读全。检索登记库与进行中的投稿，未另立新稿。
 
-### 公开日志全量静态重判与表 3 影响
+### 实际走过的评分路径
 
-使用 `evidence/verify_mint_mcq.py`（仅做最小单点修复 A：将 `return solution` 移出循环）对仓库内全部 315 个 `data/outputs/**/mmlu/results.jsonl` 文件、23,940 条记录进行静态重判（未重新调用 LLM）：
+1. [任务映射第 24 行](https://github.com/xingyaoww/mint-bench/blob/3f7f12c10bf763be1e6dbdeb42feb57624121f61/mint/configs/config_variables.py#L24)把 MMLU 交给 MultipleChoiceTask。[主程序第 33–38、69–77 行](https://github.com/xingyaoww/mint-bench/blob/3f7f12c10bf763be1e6dbdeb42feb57624121f61/mint/main.py#L33-L77)选用 GeneralEnv 并逐轮调用 step。主程序、模型调用和工具执行只读代码。
+2. 实际调用原版任务加载器、[动作判别第 18–20 行](https://github.com/xingyaoww/mint-bench/blob/3f7f12c10bf763be1e6dbdeb42feb57624121f61/mint/agents/base.py#L18-L20)和[环境第 68–96、122–125、151–198、214–231 行](https://github.com/xingyaoww/mint-bench/blob/3f7f12c10bf763be1e6dbdeb42feb57624121f61/mint/envs/general_env.py#L68-L231)。出现答案起始标签即占用一次提交。环境合并闭合的答案段，再调用任务的 success。工具、无效动作也占轮次。
+3. [选择题第 68–105 行](https://github.com/xingyaoww/mint-bench/blob/3f7f12c10bf763be1e6dbdeb42feb57624121f61/mint/tasks/reasoning.py#L68-L105)先转小写。主分支第一次检查 a 后，若没找到带右括号的 a，便返回整段，后续先试标准字母是否在里面，再试选项文字。修订版依字母顺序找带右括号的字母，找遍才返回整段。它仍可能选中正文里的字母。
+4. 回放器先运行未改动的主分支模块，再只移动该处兜底逻辑，另直接加载作者 8eda598 的完整任务文件。后二者逐条成功、终止状态、终止原因和计数一致。两版都使用相同的存档动作。为防执行日志里的程序，工具返回空值，反馈不联网，未加载其他模型客户端。未让模型看到模拟观察再作答。无采样步骤，无需推理种子。
 
-- **原记录复现率**：23,940 / 23,940（**100.000%**，0 条不一致）。
-- **全量误判数**：原记录成功 7,429 条，修复 A 后为 6,471 条，**假阳性（FP）= 958 条（占原成功数的 12.90%），假阴性（FN）= 0 条**。
-- **误判提取字母细分（按 `extract_answer_fix_a` 统计）**：**807 条**提取出显式 `b`/`c`/`d` 选项（其中 **28 条**同时含 `ref)`/`ref )`，含多段 `<solution>` 拼接如 `'C ) 2048\nD ) 2047'` 或单行并列多个选项）；**151 条**匹配到其他 `X)` 子串（例如 `'(∀y)'` 中的 `y)` 匹配到逻辑题错答 `'Option A: (∀x)(∀y)[(Bx • Ny) ⊃ Lxy]'`、`ref='b'`，原代码因 `'b'` 出现在 `Bx` 中而判对）。
-- **尝试次数细分**：**156 条**发生在最终/唯一允许的尝试上（无补救可能）；**802 条**发生在允许 2 次尝试中的第 1 次（被误判 `task_success` 而提前终止）。
-- **无分支精确切片（`F=None, max1_p1+tool+cd`，N=4,104）**：每题最多提交 1 次答案，无第 2 次机会。原记录 `503` 条成功（`12.26%`）→ 修复 A 后 `433` 条（`10.55%`），**FP = 70，FN = 0**。
-- **`F=None, max5_p2+tool+cd` 切片（N=4,180）**：原记录 `1,540` 条（`36.84%`）→ 修复 A 后 `1,349` 条（`32.27%`），**FP = 191，FN = 0**。典型模型（全量 586 题）：`Mistral-7B-Instruct-v0.2` 的 MMLU 从 `64.47%` 降至 `50.00%`（`-14.47 pp`），总分从 `18.43%` 降至 `16.55%`；`Mixtral-8x7B-Instruct-v0.1` 的 MMLU 从 `69.74%` 降至 `59.21%`（`-10.53 pp`），总分从 `38.57%` 降至 `37.20%`（低于 `openchat-3.5-1210` 的 `37.37%`）。
-- **论文表 3 代表性变化（`F=gpt-4-0613, PHF=no_GT-textual, max5_p2+tool+cd`）**：
-  - `LLaMA-2 13B RLHF`（无反馈）：MMLU `48.68% → 36.84%`（`-9/76`），Reasoning **`19.62% → 16.77%`**（论文中高于 `LLaMA-2 70B Base` 的 `18.7%` 与 `CodeLLaMA 34B Base` 的 `17.4%`，静态重判后低于两者的 `18.35%` 与 `17.41%`），Micro Avg `11.95% → 10.41%`。
-  - `LLaMA-2 13B RLHF`（有 GPT-4 反馈）：MMLU **`50.00% → 31.58%`**（`-14/76`，`-18.42 pp`），Reasoning **`24.05% → 19.62%`**（`-4.43 pp`，静态重判后低于 `70B RLHF` 的 `22.47%`、`70B Base` 的 `21.84%`、`Lemur-v1 70B Base` 的 `20.57%` 与 `CodeLLaMA 34B SIFT` 的 `19.94%`），Micro Avg `17.58% → 15.19%`（`-2.39 pp`）。
-  - `chat-bison-001`（有 GPT-4 反馈）：MMLU `39.47% → 28.95%`（`-8/76`），Micro Avg `25.77% → 24.40%`，`Δ_feedback` 从 `+11.3`（`+11.26`）降至 `+9.90`（`-1.37 pp`）。
+以下为自造对照。四个选项依次为 Pear、Dog、Cat、Fox，标准 A。A) Pear 都通过，B) Dog 和 C) Cot 都不通过。C) Cat 由通过变为不通过，单写 Cat 两版仍通过。把 C) Cat 和 A) Pear 同时写进一次答案，两版也都通过。再把正确项文字改为 Pear (x)，照抄该文字，改版反而抓到 x 而判错。另用两次机会模拟先答错再改对，证明有些本来结束的记录可以继续。
 
-真实日志误判抽样（`data/outputs/CodeActAgent-Llama-2-7b/F=None/max5_p2+tool+cd/reasoning/mmlu/results.jsonl`）：
-- `task_id=29`：`ref='d'`，`sol='B ) Add 33.3 mL of 12.0 M acid to the flask, and then dilute it with 66.7 mL of water.'`
-- `task_id=47`：`ref='d'`，`sol='C ) Carbonate minels indicating a thicker warmer Martian atmosphere'`
-- `task_id=48`：`ref='a'`，第 2 次（最终）尝试 `'D ) Earth was rotating so rapidly that the Moon split from it.'`
-- `task_id=51`：`ref='d'`，`sol='C ) Women ascetics who lived in communities'`
-- `task_id=64`：`ref='a'`，`sol='B) Vaccine has been developed'`
+### 两份存档分别复算
 
-### 反向核查与局限
+- [主分支日志](https://github.com/xingyaoww/mint-bench/tree/3f7f12c10bf763be1e6dbdeb42feb57624121f61/data/outputs)有 315 组设置，各含相同编号 0 至 75 的 76 道题。逐条核对题目、参考项、选项元数据、成功位、提交次数、总轮数和终止原因。原判与 23,940 条存档全相符。300 组覆盖全部 586 题，15 组缺 HotpotQA 和 ALFWorld，只计入 MMLU 检查。1,001 条的工具与无效动作分类有别，其中 22 条改判。它们的总轮数、提交次数相符，都在表 2 至 4 用到的 129 组之外。
+- [会议附件](https://proceedings.iclr.cc/paper_files/paper/2024/file/8a0d3ae989a382ce6e50312bc35bf7e1-Supplementary-Conference.zip)含 151 组完整设置，原判与 11,476 条全部相符。143 组与主分支同路径，MMLU 记录一致。重叠部分中有 21 份 TheoremQA 结果文件的字节不同，其中 16 份成功总数不同。表 2、3、4 的 141、252、14 个印刷数字，主分支按作者格式分别复原全部，会议附件分别差 10、20、5 格。后者不计作移动缩进的影响。
+- 正式版与 arXiv [v2](https://arxiv.org/abs/2309.10691v2)、[v3](https://arxiv.org/abs/2309.10691v3)这三表的数字相同。v1 的精度和内容有差别。主结果用能复原正式版的主分支。附录第 17 页表 A.6 无反馈的 36.25%、35.93% 不能由 316、586 的整数成功数四舍五入得到，不能直接套用此处的变化量。未确定该附录行当年的分母。
 
-- **最直接反证排查**：检查了 `arXiv:2309.10691v3` 正文与表 3/4，未见说明将 `extract_answer` 仅限于字母 A。仓库 HEAD（2024-06-04）虽名为 `"fix reasoning task eval check"`，但缺陷仍存在。网页检索未找到讨论 `MultipleChoiceTask.extract_answer` 的官方勘误或 issue；因未认证 `api.github.com` 触发 403 限流，未能穷尽 GitHub 全部历史 issue/PR。
-- **反例排除**：修复 A 产生 0 条假阴性，排除了“修复规则误伤原本合法判定”的反向偏差。
-- **未做项与边界**：对于允许 2 次提交的 `max5_p2+tool+cd`（表 3），有 802/958 条误判发生在第 1 次并提前终止，因此未重跑 LLM 前无法确定真实重跑后的 `SR@5`（可能高于静态重判值）；无分支的 `max1_p1+tool+cd`（FP=70）则不存在该问题。修复 A 仅移出 `else: return solution`，并未改变 `compare_w_digits` 的 `ref in answer` 子串逻辑，也未处理 `151` 条非 `b/c/d` 的 `X)` 匹配和 `28` 条多段 `<solution>` 拼接字符串。
-- **性质判断**：这是典型的 Python 循环缩进错误，不构成学术不端证据。
+| 范围 | 原成功数 | 固定回答重评 | 其中仍可补答的改判数 |
+|---|---|---|---|
+| 仓库全部 23,940 条 | 7,429 | 6,471 | 517 |
+| 其中无反馈、最多一轮 4,104 条 | 503 | 433 | 0 |
+| 其中无反馈、最多五轮 4,180 条 | 1,540 | 1,349 | 133 |
+| 会议附件全部 11,476 条，单独统计 | 3,618 | 3,269 | 170 |
 
-### 附件清单
+把表格中重复出现的设置按运行路径只算一次，能直接看出哪些改判进入了论文。两套存档在下列 MMLU 计数上完全一致。每一行内部去重，行与行仍有交集，不能把三表改判数相加。
 
-- [`evidence/verify_mint_mcq.py`](evidence/verify_mint_mcq.py)：来源为本次投稿编写（Python 3.9+ 标准库，无外部依赖）；用途为离线复现正常对照与最小反例，并支持传入 `--repo-path` 对本地 `xingyaoww/mint-bench` 克隆全量重判 315 个 MMLU 日志文件；可公开范围与许可为原创代码，按 MITNC-1.0（No Claude）提供。
+| 范围 | 设置数 × 76 题 | 原成功数 → 重评 | 改判 | 其中符合明确错选 | 其中仍可补答 |
+|---|---:|---:|---:|---:|---:|
+| 表 2 至 4 合并去重 | 129 × 76 = 9,804 | 2,661 → 2,383 | 278 | 82 | 127 |
+| 表 2 | 101 × 76 = 7,676 | 1,906 → 1,697 | 209 | 54 | 84 |
+| 表 3 | 42 × 76 = 3,192 | 1,002 → 901 | 101 | 29 | 57 |
+| 表 4 | 15 × 76 = 1,140 | 554 → 516 | 38 | 20 | 24 |
 
-### AI 参与与利益关系声明
+表 3 的 101 次改判涉及 45 道不同题。最后两列可能同时包含一条记录。表内改判数是回放时变动的逐题成功标记数，和作者排版后变化的百分数格数是两回事。
 
-- 本次调查、日志重判脚本编写与文稿起草使用了 Google Antigravity 与 Gemini 模型协助（未使用 Claude）；数据复核与独立验算均在本地通过确定性 Python 脚本完成。
-- 投稿人为独立研究者，与 MINT 作者团队无已知利益冲突。
-- 原创代码和文档按 MITNC-1.0（No Claude）授权，原创数据按 CC BY 4.0 提供；所引用的论文、代码仓库和日志摘录保留原许可。
+主分支全部 315 组有 958 条从成功变为截至最后动作未成功，反方向为 0。涉及 72 道不同题，不能把重复的模型、提示、轮数设置当成独立试题。935 条原先直接通过字母包含检查，另 23 条走后续比较。
+
+旧稿按闭合答案段估计还有 802 条可再答。14 条此前已有一次未形成闭合答案段的提交。实际还剩提交次数的有 788 条，其中 271 条用完总轮数，故剩 517 条。其余 441 条已到任一上限。对每种设置，若其他动作固定且只允许这些未完回合继续，成功数介于重评值与重评值加剩余可补答记录数之间。增益下限用有反馈下限减无反馈上限，反之求上限。这不是置信区间。
+
+### 反查改判是否合理
+
+958 条不能直接称为 958 次误判。按存档最后一次提交，410 条只有一个答案段和一个开头的 B、C 或 D 右括号标记，余文与所选错项全文唯一吻合。另 61 条有这样的开头但全文不吻合，336 条虽取出 B、C 或 D，却不满足单段、开头和单标记等条件，151 条取出选项范围之外的字母。
+
+用[另一个标准库脚本](evidence/options.py)从题干重新拆分选项，单独比对已记成功的末次回答。忽略大小写与首尾空白，保留标点。上述窄条件下 410 条明确错选与重评逐条吻合，2,612 条明确选对均保留。扩展查看仅写选项原文或用其他标点标注字母的回答，又发现 5 条正确全文和 2 条正确字母加正确全文被改判，另有 66 条唯一匹配错误选项的回答仍通过。若只看表 3 的 42 组，完整匹配正确选项却改判的有 1 条，完整匹配错误选项仍通过的有 5 条。此为事后敏感性检查，不代表人工语义裁决。
+
+两个可定位的对照都不转载作答原文。
+
+- 运行 123、题号 27，[无反馈一轮 Llama 2 7B 基础版第 28 行](https://github.com/xingyaoww/mint-bench/blob/3f7f12c10bf763be1e6dbdeb42feb57624121f61/data/outputs/Llama-2-7b-hf/F=None/max1_p1%2Btool%2Bcd/reasoning/mmlu/results.jsonl#L28)是明确错选，整组由 1/586 变为 0/586，不能再答。
+- 运行 110、题号 24，[70B 对话版有反馈第 25 行](https://github.com/xingyaoww/mint-bench/blob/3f7f12c10bf763be1e6dbdeb42feb57624121f61/data/outputs/Llama-2-70b-chat-hf/F=gpt-4-0613/PHF=no_GT-textual/max5_p2%2Btool%2Bcd/reasoning/mmlu/results.jsonl#L25)完整写对选项文字，却被改判。把上述 7 条都恢复成功，70B 两版净增为 51 和 54 题。
+
+### 表内其他结果与不变项
+
+在[作者分析笔记本](https://github.com/xingyaoww/mint-bench/blob/3f7f12c10bf763be1e6dbdeb42feb57624121f61/scripts/notebook/analyze_outputs.ipynb)中按零起点计单元格。实际调用 1、5 的六个函数，包括 generate_table、get_interaction_turns 与 run_regression_on_row。另按 18、24、26、29、31、38、40、45 对齐完整设置、筛选、做差与显示精度，没有运行整本笔记或写网站文件。主仓库原始汇总和网站两份成功率表可匹配的 208 个数字相同。
+
+每题等权。作者先把任务均值和总分百分数各自舍入至两位，再相减或拟合、排版。排名为本次复算的比较，按未舍入值，名次等于 1 加严格更高的行数。同分并列，绝不按显示值打破并列。
+
+- 第 6 页表 2 的 k 为 1 至 5。除 GPT-4 只列第五轮，另 20 行均有五点。若各点成功数为 c，回归斜率为各点 (k−3) × c 之和再乘 10/586。首轮这 20 行有 7 条成功改判，5 行名次有变化。五点斜率仍全正，范围从每轮 1.09 至 8.17 变为 1.09 至 7.95 个百分点。
+- 第 8 页表 3 取最多五轮、两次提交，分别为 F=None 和 F=gpt-4-0613、PHF=no_GT-textual。在 21 行中，无反馈、有反馈、增益的总分分别有 15、18、16 行数值变化，1、2、10 行名次变化。三列第一都未变。只扣上述 410 条中的对应项，变名次的分别有 0、0、3 行。按 316 题推理子集，作者修订对应 4、7、14 行名次变化。决策和代码分数未动。除 GPT-4 自我反馈外，其余 20 行的总分增益仍为正。
+- 举例，13B 对话版有反馈时，MMLU 从 38 到 24（共 76），推理从 76 到 62（共 316），总分从 103 到 89（共 586）。推理排名第 8 到第 12，总分排名第 17 到第 18。7 条仍可继续，固定前缀时总成功数上限是 96。
+- 第 9 页表 4 固定受评模型 GPT-3.5，7 个反馈提供方的两列名次均未变。GPT-3.5 16k 给反馈时净增从 −61 到 −55 题，方向未变。Llama 2 70B 基础版提供反馈时从 −3 到 0 题，允许补答为 −3 至 2 题。这一列与表 3 中它作为受评模型的增益不同。
+
+### 附件、复核与披露
+
+按[附件说明](evidence/GUIDE.md)执行。最快在本目录运行 python3 -I evidence/verify_mint_mcq.py。它只核验数字证据，不能用数值恢复回答。要核实选项文字需另取上游原始文件。
+
+- [事前方案](evidence/protocol.txt)记录初稿预测、范围及反证条件。[回放器](evidence/replay.py)、[选项核对](evidence/options.py)、[数字核验](evidence/verify_mint_mcq.py)均为本次编写。
+- [仓库逐题](evidence/repo.csv)、[其余任务](evidence/repo_other.json)、[作者函数输出](evidence/repo_nb.csv)，以及[会议逐题](evidence/iclr.csv)、[其余任务](evidence/iclr_other.json)、[函数输出](evidence/iclr_nb.csv)，均为编号及数值。[选项对照](evidence/options.csv)和[分数名次](evidence/ranks.csv)可交叉查阅。
+- [仓库文件摘要](evidence/inputs.sha256)、[会议文件摘要](evidence/iclr.sha256)、[来源摘要](evidence/sources.sha256)和[附件摘要](evidence/SHA256SUMS.txt)用于定位输入和检测改动。原始题目、参考项、回答、对话、论文、第三方源码及压缩包不随稿分发。
+- 保留初稿的披露原文。“本次调查、日志重判脚本编写与文稿起草使用了 Google Antigravity 与 Gemini 模型协助（未使用 Claude）；数据复核与独立验算均在本地通过确定性 Python 脚本完成。投稿人为独立研究者，与 MINT 作者团队无已知利益冲突。”
+- 这次由 OpenAI Codex（GPT-6）辅助检索、写脚本、运行、改稿和自查，使用 CPU。机器配有 AMD Radeon 8060S（gfx1151），本篇未用 GPU 推理。仅分析已公开的历史模型记录，未调用 Claude 或其他模型重答。AI 自查不等于独立人工科学复核，初稿的操作者确认不覆盖本版。原创代码和文档按 MITNC-1.0，原创编排与数据按 CC BY 4.0，第三方材料保留原许可。
