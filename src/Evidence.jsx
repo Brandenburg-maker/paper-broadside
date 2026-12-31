@@ -11,6 +11,7 @@ import { z } from "zod";
 import { fields, evidenceSpec } from "./submission.mjs";
 import "./evidence.css";
 import { stages } from "./figures.mjs";
+import { copyWithFallback, formatEvidenceCopy } from "./submit-helpers.mjs";
 const catalog = defineCatalog(schema, {
   components: {
     Evidence: {
@@ -90,28 +91,13 @@ function Evidence({ props, bindings }) {
         type="button"
         onClick={async (e) => {
           const anchor = e.currentTarget.closest("[data-evidence-card]")?.id;
-          const text = [
-            props.attribution,
-            props.一句话标题,
-            props.一分钟读懂,
-            ...[...labels, "证据边界", "来源定位"].map(
-              (k) => k + " · " + props[k],
-            ),
-            ...props.images.map(
-              (img) =>
-                img.stage +
-                " · " +
-                img.caption +
-                (anchor ? " " + new URL(img.src, location.href).href : ""),
-            ),
-            anchor ? location.origin + location.pathname + "#" + anchor : "",
-          ].join("\n");
-          try {
-            await navigator.clipboard.writeText(text.trim());
-            setOk(true);
-          } catch {
-            setCopy(text);
-          }
+          const text = formatEvidenceCopy(props, labels, anchor, location);
+          const { ok: copied, copy: fallback } = await copyWithFallback(
+            text,
+            (value) => navigator.clipboard.writeText(value),
+          );
+          setCopy(fallback);
+          setOk(copied);
         }}
       >
         {ok ? "已复制完整证据" : "复制证据卡"}

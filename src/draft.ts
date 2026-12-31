@@ -1,8 +1,63 @@
 // Optional per-tab draft. Never serialize file inputs, object URLs or previews.
-export function bindDraft(
-  form: HTMLFormElement,
-  changed: () => void,
-) {
+type SavedDraft = {
+  kind: string;
+  ref: string;
+  body: string[];
+  hasFiles: boolean;
+};
+
+function getSessionStorage(): Storage | null {
+  try {
+    const storage = globalThis.sessionStorage;
+    if (
+      !storage ||
+      typeof storage.getItem !== "function" ||
+      typeof storage.setItem !== "function" ||
+      typeof storage.removeItem !== "function"
+    ) {
+      return null;
+    }
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
+export function parseSavedDraft(
+  raw: string,
+  kinds: readonly string[],
+  fieldCount: number,
+): SavedDraft | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  const record = parsed as Record<string, unknown>;
+  if (
+    typeof record.kind !== "string" ||
+    !kinds.includes(record.kind) ||
+    typeof record.ref !== "string" ||
+    !Array.isArray(record.body) ||
+    record.body.length !== fieldCount ||
+    !record.body.every((v: unknown) => typeof v === "string") ||
+    (record.hasFiles !== undefined && typeof record.hasFiles !== "boolean")
+  ) {
+    return null;
+  }
+  return {
+    kind: record.kind,
+    ref: record.ref,
+    body: record.body as string[],
+    hasFiles: Boolean(record.hasFiles),
+  };
+}
+
+export function bindDraft(form: HTMLFormElement, changed: () => void) {
   const host = document.getElementById("draft-option")!;
   const enable = host.querySelector("input")!;
   const note = host.querySelector("[role=status]")!;
@@ -28,13 +83,18 @@ export function bindDraft(
     restoreFiles = false;
   function save() {
     if (!enable.checked) return;
+    const storage = getSessionStorage();
+    if (!storage) {
+      unavailable();
+      return;
+    }
     try {
       const previousFiles = hasFiles;
       hasFiles =
         restoreFiles ||
         !!form.querySelector("#pasteArea li") ||
         !!form.querySelector<HTMLInputElement>("#proof")?.files?.length;
-      sessionStorage.setItem(
+      storage.setItem(
         key,
         JSON.stringify({
           kind: control.value,
@@ -57,50 +117,73 @@ export function bindDraft(
       save();
       return;
     }
+    const storage = getSessionStorage();
+    if (!storage) {
+      unavailable();
+      return;
+    }
     try {
-      sessionStorage.removeItem(key);
+      storage.removeItem(key);
       restoreFiles = false;
       note.textContent = "已关闭暂存，当前填写内容不变。";
     } catch {
       unavailable();
     }
   });
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (raw) {
-      const draft = JSON.parse(raw);
-      if (
-        typeof draft.ref === "string" &&
-        [...control.options].some((o) => o.value === draft.kind) &&
-        draft.body?.length === fields.length &&
-        draft.body.every((v: unknown) => typeof v === "string")
-      ) {
-        // Respect history restoration of a newer, unsaved edit.
-        if (
-          values().every((v, i) => !v || v === draft.body[i]) &&
-          [initialKind, draft.kind].includes(control.value) &&
-          [initialRef, draft.ref].includes(ref.value)
-        ) {
-          enable.checked = true;
-          control.value = draft.kind;
-          ref.value = draft.ref;
-          fields.forEach((field, i) => (field.value = draft.body[i]));
-          hasFiles = restoreFiles = Boolean(draft.hasFiles);
-          note.textContent = hasFiles
-            ? "正文已恢复。请重新添加配图和附件。"
-            : "已恢复此标签页暂存的正文。";
-          changed();
+  const storage = getSessionStorage();
+  if (!storage) {
+    unavailable();
+  } else {
+    let raw: string | null = null;
+    let readOk = false;
+    try {
+      raw = storage.getItem(key);
+      readOk = true;
+    } catch {
+      unavailable();
+    }
+    if (readOk && raw !== null && raw !== undefined) {
+      const kinds = [...control.options].map((o) => o.value);
+      const draft = parseSavedDraft(raw, kinds, fields.length);
+      if (!draft) {
+        try {
+          storage.removeItem(key);
+        } catch {
+          // Ignore cleanup errors on corrupt drafts so drafting stays enabled.
         }
+      } else if (
+        // Respect history restoration of a newer, unsaved edit.
+        values().every((v, i) => !v || v === draft.body[i]) &&
+        [initialKind, draft.kind].includes(control.value) &&
+        [initialRef, draft.ref].includes(ref.value)
+      ) {
+        enable.checked = true;
+        control.value = draft.kind;
+        ref.value = draft.ref;
+        fields.forEach((field, i) => (field.value = draft.body[i]));
+        hasFiles = restoreFiles = draft.hasFiles;
+        note.textContent = hasFiles
+          ? "正文已恢复。请重新添加配图和附件。"
+          : "已恢复此标签页暂存的正文。";
+        changed();
       }
     }
-  } catch {
-    unavailable();
   }
-  form.addEventListener("input", (e) => {
-    if ((e.target as Element).closest("textarea[name],[name=kind],[name=ref]")) save();
-  });
+  const onEdit = (e: Event) => {
+    if (
+      (e.target as Element | null)?.closest?.(
+        "textarea[name],[name=kind],[name=ref]",
+      )
+    ) {
+      save();
+    }
+  };
+  form.addEventListener("input", onEdit);
+  form.addEventListener("change", onEdit);
   form.querySelector("#proof")?.addEventListener("change", save);
   const list = form.querySelector("#pasteArea ul");
-  if (list) new MutationObserver(save).observe(list, { childList: true });
+  if (list && typeof MutationObserver === "function") {
+    new MutationObserver(save).observe(list, { childList: true });
+  }
   host.hidden = false;
 }
