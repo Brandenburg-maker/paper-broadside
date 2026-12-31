@@ -1,6 +1,6 @@
 [
   {
-    "id": "PIR-2026-000217",
+    "id": "PIR-2026-000218",
     "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
     "journal": "ICLR 2023",
     "published": "2023-03-01",
@@ -22,7 +22,7 @@
     ]
   },
   {
-    "id": "PIR-2026-000218",
+    "id": "PIR-2026-000219",
     "title": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models",
     "journal": "NeurIPS 2023",
     "published": "2023-05-17",
