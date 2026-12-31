@@ -16,8 +16,29 @@ export function independentCount(evidence) {
   ).size;
 }
 
+const compareText = (a, b) => String(a ?? "").localeCompare(String(b ?? ""));
+
 export function compareCases(a, b) {
-  return b.updated.localeCompare(a.updated) || b.id.localeCompare(a.id);
+  return compareText(b.updated, a.updated) || compareText(b.id, a.id);
+}
+
+export function compareEvents(a, b) {
+  return compareText(a.date, b.date) || compareText(a.id, b.id);
+}
+
+export function compareLatest(a, b) {
+  return compareText(b.date, a.date) || compareText(b.id, a.id);
+}
+
+export function selectHomeUpdates(cases, limit = 3) {
+  return cases
+    .flatMap((c) =>
+      (c.evidence ?? [])
+        .filter((e) => e.response || e.position === "反证")
+        .map((e) => ({ c, e })),
+    )
+    .sort((a, b) => compareLatest(a.e, b.e) || compareText(b.c?.id, a.c?.id))
+    .slice(0, limit);
 }
 
 export function paperIdentity(c) {
@@ -134,7 +155,7 @@ export function buildCases(data, explain = () => undefined) {
       const evidence = data.evidence.filter((e) => e.caseId === c.id);
       const events = data.events
         .filter((e) => e.caseId === c.id)
-        .sort((a, b) => a.date.localeCompare(b.date));
+        .sort(compareEvents);
       const open = c.questions.filter((q) => !q.resolved);
       return {
         ...c,
