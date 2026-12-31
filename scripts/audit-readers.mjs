@@ -8,7 +8,11 @@ import { parseFigures } from "../src/figures.mjs";
 import { parseSubmission } from "../src/submission.mjs";
 
 export function auditReaders(root, ref = "HEAD") {
-  const env = { ...process.env, GIT_NO_LAZY_FETCH: "1" };
+  const env = {
+    ...process.env,
+    GIT_NO_LAZY_FETCH: "1",
+    GIT_NO_REPLACE_OBJECTS: "1",
+  };
   const bytes = (...args) =>
     execFileSync("git", ["-C", root, ...args], {
       maxBuffer: 32 * 1024 * 1024,
@@ -139,7 +143,7 @@ export function auditReaders(root, ref = "HEAD") {
 }
 
 function plain(value) {
-  return String(value).replace(/[\p{Cc}\u2028\u2029]/gu, "?");
+  return String(value).replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu, "?");
 }
 
 if (
@@ -172,15 +176,18 @@ if (
       for (const r of report.rows)
         if (r.status !== "same")
           console.log(
-            plain(r.id),
-            plain(r.caseId ?? "—"),
-            plain(r.path),
-            r.pinned ?? "—",
-            plain([r.reason, ...r.changes].filter(Boolean).join("、")),
+            "%s",
+            [
+              plain(r.id),
+              plain(r.caseId ?? "—"),
+              plain(r.path),
+              r.pinned ?? "—",
+              plain([r.reason, ...r.changes].filter(Boolean).join("、")),
+            ].join(" "),
           );
     }
   } catch (error) {
-    console.error("读者卡对账失败", plain(error.message));
+    console.error("读者卡对账失败 %s", plain(error.message));
     process.exitCode = 1;
   }
 }

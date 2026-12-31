@@ -37,7 +37,7 @@ npm run audit:registrations -- --input prs.json --ref HEAD --all
 
 ## 核对当前读者卡与登记版本
 
-`npm run audit:readers` 在本地对比 HEAD 的读者卡映射与证据 materials 指向的固定 Git 提交。无需 gh 或网络。不改文件，不读取工作区未提交的投稿，也不运行附件。可用 `npm run --silent audit:readers -- --ref <提交> --json` 获取所选版本的全部结果。
+`npm run audit:readers` 在本地对比 HEAD 的读者卡映射与证据 materials 指向的固定 Git 提交。无需 gh 或网络。不改文件，不读取工作区未提交的投稿，也不运行附件。对账时忽略本地 Git replace 替换对象并禁用按需获取缺失对象；本地历史或对象不完整时，相关记录会标为待确认。可用 `npm run --silent audit:readers -- --ref <提交> --json` 获取所选版本的全部结果。
 
 - `same` 表示两版正文均为有效 UTF-8，符合当前解析规则，原始字节及同路径互动配图的 Git 对象编号一致。
 - `changed` 列出变化的八段字段、配图说明与路径、同路径图片内容或其他 Markdown 差异。只修订链接也会列出。用报告里的两个提交和路径核对差异，结合维护记录判断是否需要更新映射。
