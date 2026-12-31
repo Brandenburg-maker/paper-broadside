@@ -4,13 +4,12 @@ import { link, positions } from "./lib";
 import { filesFor } from "./attachments.mjs";
 const { c, searchable = false } = Astro.props;
 const count = c.evidence.flatMap(filesFor).length;
-const { text, ...index } = searchable ? swarmItem(c, link(c.id)) : {};
+const index = searchable ? swarmItem(c, link(c.id), false) : undefined;
 ---
 
 <div
   class="row"
-  data-search={text}
-  data-swarm-item={searchable ? JSON.stringify(index) : undefined}
+  data-swarm-item={index && JSON.stringify(index)}
 >
   <div>
     <a href={link(c.id)}>

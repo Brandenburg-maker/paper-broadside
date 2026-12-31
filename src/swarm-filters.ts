@@ -2,6 +2,7 @@ import catalog from "./disciplines.json";
 import { facets, searchCases } from "./case-search.mjs";
 import { subjects, subfields } from "./field-shapes";
 import { reduced } from "./particle-motion";
+import type { LoadText } from "./swarm-index";
 import type { Item } from "./swarm-layout";
 
 type Counts = Map<string, number>;
@@ -32,7 +33,7 @@ export function revealResults(results: HTMLElement) {
   );
 }
 
-export function filters(form: HTMLFormElement, change: (query: string, animate: boolean) => void, submit?: () => void) {
+export function filters(form: HTMLFormElement, loadText: LoadText, change: (query: string, animate: boolean) => void, submit?: () => void) {
   const input = form.querySelector("input")!;
   const toggle = form.querySelector<HTMLButtonElement>(".toggle")!;
   const clear = form.querySelector<HTMLButtonElement>("[type=reset]")!;
@@ -46,6 +47,8 @@ export function filters(form: HTMLFormElement, change: (query: string, animate: 
   let params = new URLSearchParams();
   let options = new Map<string, Counts>();
   let lastFilters = "";
+  let revision = 0;
+  let total = "";
 
   function label(name: string, value: string) {
     return name === "field" ? subjects[value]?.[0] ?? subfields[value] ?? value : value;
@@ -99,10 +102,30 @@ export function filters(form: HTMLFormElement, change: (query: string, animate: 
     if (open) renderOptions();
   }
   toggle.onclick = () => expand(panel.inert);
+  // Start on focus, but keep ordinary browsing and facet filters offline.
+  input.addEventListener("focus", () => loadText()?.catch(() => {}));
+  async function apply(animate: boolean, submitting = false) {
+    const request = ++revision;
+    const pending = params.get("q")?.trim() && loadText();
+    if (pending) {
+      output.textContent = "加载索引…";
+      try {
+        await pending;
+      } catch {
+        if (revision === request) output.textContent = "加载失败，回车重试";
+        return;
+      }
+      if (revision !== request || form.closest("[inert], [hidden]")) return;
+    }
+    output.textContent = total;
+    change(params.toString(), animate);
+    if (submitting) submit?.();
+  }
   function update(key: string, value: string) {
     if (value) params.set(key, value);
     else params.delete(key);
-    change(params.toString(), key !== "q");
+    if (key === "q") input.value = value;
+    void apply(key !== "q");
   }
   selects.forEach((select, i) => {
     select.style.setProperty("--order", String(i));
@@ -115,13 +138,15 @@ export function filters(form: HTMLFormElement, change: (query: string, animate: 
   form.onreset = (event) => {
     event.preventDefault();
     expand(false);
-    change("", true);
+    params = new URLSearchParams();
+    input.value = "";
+    void apply(true);
     input.focus({ preventScroll: true });
   };
   form.onsubmit = (event) => {
     event.preventDefault();
     expand(false);
-    submit?.();
+    void apply(false, true);
   };
   form.onkeydown = (event) => {
     if (event.key !== "Escape") return;
@@ -136,6 +161,7 @@ export function filters(form: HTMLFormElement, change: (query: string, animate: 
   };
 
   return (items: Item[], query: string, resetPanel = false): Item[] => {
+    revision++;
     params = new URLSearchParams(query);
     const value = params.get("q") ?? "";
     if (input.value !== value) input.value = value;
@@ -144,7 +170,7 @@ export function filters(form: HTMLFormElement, change: (query: string, animate: 
     const active = selects.filter((el) => params.get(el.name)).length;
     toggle.toggleAttribute("data-active", active > 0);
     clear.hidden = !(value || active);
-    const total = within
+    total = within
       ? selected.length + " / " + items.length
       : selected.length + " 条案件";
     if (total !== output.textContent) {

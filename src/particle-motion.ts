@@ -1,6 +1,7 @@
 // One clock for the illustration, gallery and detail views. Time advances
 // only while a visible surface needs animation, so resuming never jumps.
 export const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+export const compact = matchMedia("(max-width: 850px), (pointer: coarse)");
 export let seconds = 0;
 let paused = reduced.matches;
 let frame = 0,

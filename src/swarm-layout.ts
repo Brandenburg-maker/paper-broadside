@@ -121,8 +121,8 @@ export function layout(groups: Group[], portrait: boolean) {
     const dy = Math.max(0, 26 - Math.min(y, height - y));
     return dx * dx + dy * dy > 22 ** 2 ? -1 : nearest(x, y);
   }
-  scatter(width, height, portrait ? 9 : 7, 3.2, (x, y, noise) => {
-    const radius = (portrait ? 1.12 : 0.82) + 0.59 * noise;
+  scatter(width, height, portrait ? 21 : 16, 4.5, (x, y, noise) => {
+    const radius = (portrait ? 1.68 : 1.23) + 0.88 * noise;
     cells[hit(x, y)]?.points.push({ x, y, radius });
   });
 

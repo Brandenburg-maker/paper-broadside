@@ -9,6 +9,19 @@ const Container = library ? "section" : "dialog";
 
 <Container id="swarm" aria-label="探索案件" data-library={library || undefined} data-url={base + "swarm.json"}>
   <slot name="heading" />
+  {library && (
+    <div class="library-loading">
+      <span role="status">正在载入案件图谱…</span>
+      <button class="retry-search" hidden>重试</button>
+      <a href="#case-rows">查看静态列表</a>
+    </div>
+    <noscript>
+      <style is:inline>
+        #swarm .library-loading { display: none; }
+        #swarm #case-rows { display: block; }
+      </style>
+    </noscript>
+  )}
   <CaseSearch />
   <div class="bar">
     {!library && <b>探索案件</b>}
@@ -74,7 +87,7 @@ const Container = library ? "section" : "dialog";
     </div>
     <span>拖动平移 · 双指缩放</span>
   </div>
-  {library && <div class="library-results"><slot /></div>}
+  {library && <div id="case-rows" class="library-results"><slot /></div>}
   <SwarmJourney library={library} />
 </Container>
 
@@ -370,6 +383,18 @@ const Container = library ? "section" : "dialog";
   [data-library][data-empty] .workspace { height: 220px; }
   [data-library] .switch { justify-self: start; }
   [data-library] .library-results { margin-top: 16px; }
+  .library-loading {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 12px;
+    min-height: 56svh;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  [data-ready] .library-loading,
+  [data-library]:has(.library-results:target) .library-loading,
+  [data-library]:not([data-ready]) .library-results:not(:target),
   [data-library]:not([data-ready]) > :is(.workspace,.bar,.tools,:global(.case-search)),
   [data-list-only]:not([data-empty]) .workspace,
   [data-list-only] :is(.tools,.window-actions,.field-summary) { display: none; }

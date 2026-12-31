@@ -1,7 +1,9 @@
 import type { Palette } from "./hero-particles";
-import { animateVisible, reduced, seconds } from "./particle-motion";
+import { animateVisible, compact, reduced, seconds } from "./particle-motion";
+import { canvasRatio } from "./particle-budget";
 import { routes, type JourneyView } from "./swarm-location";
 import { filters, revealResults } from "./swarm-filters";
+import { textIndex } from "./swarm-index";
 import { openAtlas } from "./swarm-intro";
 import { breakdown } from "./journey-layout";
 import { createJourney } from "./swarm-journey";
@@ -18,6 +20,10 @@ export function swarm(container: HTMLElement) {
   const { readRoute, pushView, visitStep, previousStep, replaceView, leaveView } = routes(!dialog);
   const results = container.querySelector<HTMLElement>(".library-results");
   const rows = [...container.querySelectorAll<HTMLElement>("[data-swarm-item]")];
+  let records: Item[] | undefined = results ? rows.map((row) => ({
+    ...JSON.parse(row.dataset.swarmItem!), text: "",
+  })) : undefined;
+  const loadText = records ? textIndex(container.dataset.url!, records) : () => undefined;
   const find = (selector: string) => container.querySelector<HTMLElement>(selector)!;
   const canvas = container.querySelector<HTMLCanvasElement>(".viewport")!;
   const ctx = canvas.getContext("2d")!;
@@ -31,6 +37,7 @@ export function swarm(container: HTMLElement) {
   const reset = find(".reset");
   const journey = createJourney(
     container,
+    loadText,
     (key, step, id, within) => visitStep(mode, key, step, id, within),
     previousStep,
     () => leaveView(false),
@@ -46,12 +53,9 @@ export function swarm(container: HTMLElement) {
     issues: Group[] = [];
   let mode = "fields";
   const inFields = () => mode === "fields" || mode === "arxiv";
-  let records: Item[] | undefined = results ? rows.map((row) => ({
-    ...JSON.parse(row.dataset.swarmItem!), text: row.dataset.search!,
-  })) : undefined;
   let query = "";
   const search = container.querySelector<HTMLFormElement>(".case-search")!;
-  const filter = filters(search, (value, animate) => {
+  const filter = filters(search, loadText, (value, animate) => {
     if (value === query) return;
     replaceView(mode, "", 0, undefined, value);
     switchMode(mode, animate);
@@ -139,9 +143,12 @@ export function swarm(container: HTMLElement) {
 
   function resize() {
     if (!isOpen() || mode !== "cases" || !issues.length) return;
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
-    ratio = Math.min(2, devicePixelRatio);
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const nextRatio = canvasRatio(width, height, devicePixelRatio, compact.matches);
+    if (diagram && w === width && h === height && ratio === nextRatio) return;
+    w = width;
+    h = height;
+    ratio = nextRatio;
     canvas.width = Math.round(w * ratio);
     canvas.height = Math.round(h * ratio);
     if (!diagram || diagram.width < diagram.height !== w < h) {
@@ -285,18 +292,20 @@ export function swarm(container: HTMLElement) {
       container.toggleAttribute("data-query", hasQuery);
       container.toggleAttribute("data-list-only", mode === "list");
       results.hidden = !items.length || (!hasQuery && mode !== "list");
-      const urls = new Map(items.map((item) => [item.id, item.url]));
-      rows.forEach((row, i) => {
-        const url = urls.get(records![i].id);
-        row.hidden = !url;
-        if (url) {
-          const title = row.querySelector("strong")!.closest("a")!;
-          if (title.getAttribute("href") !== url) {
-            title.href = url;
-            row.querySelector("code")!.closest("a")!.href = url;
+      if (!results.hidden) {
+        const urls = new Map(items.map((item) => [item.id, item.url]));
+        rows.forEach((row, i) => {
+          const url = urls.get(records![i].id);
+          row.hidden = !url;
+          if (url) {
+            const title = row.querySelector("strong")!.closest("a")!;
+            if (title.getAttribute("href") !== url) {
+              title.href = url;
+              row.querySelector("code")!.closest("a")!.href = url;
+            }
           }
-        }
-      });
+        });
+      }
     }
     icons.splice(0).forEach((icon) => icon.dispose());
     atlas.replaceChildren();
@@ -305,7 +314,7 @@ export function swarm(container: HTMLElement) {
     container.toggleAttribute("data-empty", !items.length);
     find(".empty").hidden = !!items.length;
     if (inFields() && items.length) buildFields(items);
-    issues = mode === "list" ? [] : byIssue(items);
+    issues = mode === "cases" ? byIssue(items) : [];
     find(".overview-list h2").textContent = items.length + " 条案件";
     list.replaceChildren(
       ...issues.map(({ name, items }, index) => {
@@ -379,7 +388,7 @@ export function swarm(container: HTMLElement) {
     showGallery(inFields() && fields.length > 0);
     resize();
     if (!records) void loadGroups();
-    else if (issues.length && animate) reveal();
+    else if ((fields.length || issues.length) && animate) reveal();
   }
 
   // Wheel and pinch can enter a group. Buttons and keys only change scale.
@@ -535,13 +544,12 @@ export function swarm(container: HTMLElement) {
       dialog.show();
       for (const node of page) node.inert = true;
     }
-    home();
-    switchMode(next);
+    switchMode(next, !!dialog);
     observer.observe(canvas);
   }
   function restoreDetail() {
     const route = readRoute();
-    if (!route || !route.key || !issues.length) return;
+    if (!route || !route.key || !(fields.length || issues.length)) return;
     const index = (inFields() ? fields : issues).findIndex((g) => (g.code ?? g.name) === route.key);
     if (index < 0) return replaceView(mode);
     if (inFields() && atlas.children[index])
@@ -564,11 +572,36 @@ export function swarm(container: HTMLElement) {
     } else journey.leave();
     restoreDetail();
   }
-  window.addEventListener("popstate", restore);
-  if (results) {
+  function navigate() {
+    if (!results) return restore();
+    const route = readRoute()!;
+    const needsText = [route.query, route.within].some((q) => new URLSearchParams(q).get("q")?.trim());
+    const pending = needsText && loadText();
+    if (pending) {
+      const url = location.href;
+      pending.then(() => {
+        if (location.href === url) navigate();
+      }, () => {
+        if (location.href !== url) return;
+        find(".library-loading span").textContent = "全文索引加载失败。";
+        find(".retry-search").hidden = false;
+      });
+      return;
+    }
+    if (container.hasAttribute("data-ready")) return restore();
+    // Reveal the requested view and its first paint in the same task.
     container.setAttribute("data-ready", "");
-    show(readRoute()!.mode, false);
+    show(route.mode, false);
     restoreDetail();
+  }
+  window.addEventListener("popstate", navigate);
+  if (results) {
+    find(".retry-search").onclick = () => {
+      find(".retry-search").hidden = true;
+      find(".library-loading span").textContent = "正在载入全文索引…";
+      navigate();
+    };
+    navigate();
   }
   return {
     ready(colors: Palette) {
