@@ -10,13 +10,26 @@ import Row from "../Row.astro";
 import { cases, base, data, tasks, link } from "../lib";
 import { updates, featured, calculators, feeds, pool } from "../home";
 // The artwork is 3:2 and constrained to 175px / 320px tall by object-fit.
-const heroSizes = "(max-width: 720px) 263px, (max-width: 900px) 42vw, min(46vw, 480px)";
-const avifSet = [360, 540, 810, 960].map(w => `${base}hero${w}.avif ${w}w`).join(", ");
-const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", ");
+const heroSizes =
+  "(max-width: 720px) 263px, (max-width: 900px) 42vw, min(46vw, 480px)";
+const avifSet = [360, 540, 810, 960]
+  .map((w) => `${base}hero${w}.avif ${w}w`)
+  .join(", ");
+const heroSet = [420, 720, 960]
+  .map((w) => `${base}hero${w}.webp ${w}w`)
+  .join(", ");
 ---
 
 <Layout title="科研证据登记库">
-  <link slot="head" rel="preload" as="image" type="image/avif" imagesrcset={avifSet} imagesizes={heroSizes} fetchpriority="high" />
+  <link
+    slot="head"
+    rel="preload"
+    as="image"
+    type="image/avif"
+    imagesrcset={avifSet}
+    imagesizes={heroSizes}
+    fetchpriority="high"
+  />
   <div class="hero">
     <div class="art">
       <picture>
@@ -43,12 +56,22 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
       </h1>
       <p>大模型、智能体、具身智能。把论文里的结论，一条条拿出来核对。</p>
       <form action={base + "cases/"} class="flex">
-        <select hidden id="scope" aria-label="搜索范围" style="flex:none;width:4.5em;padding:5px;border:none">
+        <select
+          hidden
+          id="scope"
+          aria-label="搜索范围"
+          style="flex:none;width:4.5em;padding:5px;border:none"
+        >
           <option value="cases/">论文</option>
           <option value="queue/">任务</option>
           <option value="authors/">作者</option>
         </select>
-        <input name="q" aria-label="搜索内容" style="min-width:0" placeholder="标题、DOI、arXiv" />
+        <input
+          name="q"
+          aria-label="搜索内容"
+          style="min-width:0"
+          placeholder="标题、DOI、arXiv"
+        />
         <button>搜索 →</button>
       </form>
       <div class="actions">
@@ -61,19 +84,22 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
   </div>
   <div class="sectionHead">
     <h2>本期精选 · 动手试试</h2>
-    <div class="flex gap-3"><a href={base + "lab/"}>互动核查</a><a href={base + "cases/"}>浏览全部 →</a></div>
+    <div class="flex gap-3">
+      <a href={base + "lab/"}>互动核查</a>
+      <a href={base + "cases/"}>浏览全部 →</a>
+    </div>
   </div>
   <div class="grid md:grid-cols-3 gap-4">
     {featured.map((c) => (
-        <a class="pick" href={link(c.id) + "#story"}>
-          <Preview spec={cards[c.explanation.demo].spec} />
-          <small>{c.title.split(":")[0]}</small>
-          <h3>{c.explanation.headline}</h3>
-          <span>
-            {cards[c.explanation.demo].spec.elements.control.props.label} →
-          </span>
-        </a>
-      ))}
+      <a class="pick" href={link(c.id) + "#story"}>
+        <Preview spec={cards[c.explanation.demo].spec} />
+        <small>{c.title.split(":")[0]}</small>
+        <h3>{c.explanation.headline}</h3>
+        <span>
+          {cards[c.explanation.demo].spec.elements.control.props.label} →
+        </span>
+      </a>
+    ))}
   </div>
   <div class="discovery" id="discoveries">
     <section>
@@ -129,11 +155,11 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
   </div>
   <div class="grid md:grid-cols-2 gap-4">
     {calculators.map((c) => (
-        <a class="pick" href={link(c.id) + "#story"}>
-          <h3>{c.explanation.headline}</h3>
-          <span>打开计算器 →</span>
-        </a>
-      ))}
+      <a class="pick" href={link(c.id) + "#story"}>
+        <h3>{c.explanation.headline}</h3>
+        <span>打开计算器 →</span>
+      </a>
+    ))}
   </div>
   <section class="belowFeed">
     <div class="sectionHead">
@@ -210,10 +236,20 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
   {pool.length >= 3 && (
     <section class="sampling" aria-labelledby="sample-title">
       <div class="sectionHead">
-        <h2 id="sample-title"><span aria-hidden="true">🎲</span> 随机抽查</h2>
-        <button type="button" id="shuffle" hidden aria-controls="sample">↻ 换一<span class="single">篇</span><span class="multiple">批</span></button>
+        <h2 id="sample-title">
+          <span aria-hidden="true">🎲</span> 随机抽查
+        </h2>
+        <button type="button" id="shuffle" hidden aria-controls="sample">
+          ↻ 换一<span class="single">篇</span>
+          <span class="multiple">批</span>
+        </button>
       </div>
-      <div id="sample" class="grid gap-4" aria-live="polite" data-pool-url={base + "sample.json"}>
+      <div
+        id="sample"
+        class="grid gap-4"
+        aria-live="polite"
+        data-pool-url={base + "sample.json"}
+      >
         {pool.slice(0, 4).map((item) => (
           <a class="pick" href={item.url}>
             <small>{item.category}</small>
@@ -228,6 +264,8 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
   <Star placement="home" />
 </Layout>
 <script>
+  import { createSampler } from "../sampling.mjs";
+
   const feeds = document.querySelectorAll<HTMLElement>(".feed");
   const tabs = document.querySelectorAll<HTMLButtonElement>("#latest,#added");
   function show(i: number) {
@@ -243,63 +281,102 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
   const sample = document.querySelector<HTMLElement>("#sample");
   const shuffle = document.querySelector<HTMLButtonElement>("#shuffle");
   if (sample && shuffle) {
-    type Item = { url: string; category: string; headline: string; summary: string };
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      observer.disconnect();
-      fetch(sample.dataset.poolUrl!)
-        .then((response) => {
-          if (!response.ok) throw new Error(response.statusText);
-          return response.json();
-        })
-        .then((items: Item[]) => setup(sample, shuffle, items))
-        .catch(() => {}); // Keep the static links when the pool is unavailable.
-    }, { rootMargin: "800px" });
+    type Item = {
+      url: string;
+      category: string;
+      headline: string;
+      summary: string;
+    };
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        fetch(sample.dataset.poolUrl!)
+          .then((response) => {
+            if (!response.ok) throw new Error(response.statusText);
+            return response.json();
+          })
+          .then((items: Item[]) => setup(sample, shuffle, items))
+          .catch(() => {}); // Keep the static links when the pool is unavailable.
+      },
+      { rootMargin: "800px" },
+    );
     observer.observe(sample);
 
-    function setup(sample: HTMLElement, shuffle: HTMLButtonElement, items: Item[]) {
+    function setup(
+      sample: HTMLElement,
+      shuffle: HTMLButtonElement,
+      items: Item[],
+    ) {
+      if (!Array.isArray(items)) return;
       const slots = [...sample.querySelectorAll("a")];
-      let remaining = [...items];
-      function draw() {
-        const previous = new Set(slots.map((a) => a.getAttribute("href")));
-        if (remaining.length < slots.length) {
-          remaining = items.filter((item) => !previous.has(item.url));
-        }
-        const categories = new Set<string>();
-        for (const slot of slots) {
-          const fresh = remaining.filter((item) => !categories.has(item.category));
-          const options = fresh.length ? fresh : remaining;
-          const item = options[Math.floor(Math.random() * options.length)];
-          remaining.splice(remaining.indexOf(item), 1);
-          categories.add(item.category);
-          slot.href = item.url;
-          slot.querySelector("small")!.textContent = item.category;
-          slot.querySelector("h3")!.textContent = item.headline;
-          slot.querySelector("p")!.textContent = item.summary;
-        }
+      const sampler = createSampler(items, slots.length);
+      const section = sample.closest<HTMLElement>(".sampling");
+
+      function render() {
+        const batch: Item[] = sampler.draw();
+        if (section) section.hidden = batch.length === 0;
+        slots.forEach((slot, i) => {
+          const item = batch[i];
+          const small = slot.querySelector("small");
+          const heading = slot.querySelector("h3");
+          const summary = slot.querySelector("p");
+          if (!item) {
+            slot.hidden = true;
+            slot.removeAttribute("href");
+            if (small) small.textContent = "";
+            if (heading) heading.textContent = "";
+            if (summary) summary.textContent = "";
+            return;
+          }
+          slot.hidden = false;
+          slot.href = item.url ?? "";
+          if (small) small.textContent = item.category ?? "";
+          if (heading) heading.textContent = item.headline ?? "";
+          if (summary) summary.textContent = item.summary ?? "";
+        });
       }
-      draw();
-      shuffle.hidden = items.length < slots.length * 2;
-      shuffle.addEventListener("click", draw);
+
+      render();
+      shuffle.hidden = !sampler.canShuffle;
+      if (sampler.canShuffle) shuffle.addEventListener("click", render);
     }
   }
 </script>
 
 <style>
-  .sampling { container-type: inline-size; }
-  #sample { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-  #shuffle .single { display: none; }
+  .sampling {
+    container-type: inline-size;
+  }
+  #sample {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  #shuffle .single {
+    display: none;
+  }
   @container (width < 1120px) {
-    #sample .pick:nth-child(4) { display: none; }
+    #sample .pick:nth-child(4) {
+      display: none;
+    }
   }
   @container (width < 880px) {
-    #sample .pick:nth-child(3) { display: none; }
+    #sample .pick:nth-child(3) {
+      display: none;
+    }
   }
   @container (width < 700px) {
-    #sample .pick:nth-child(2), #shuffle .multiple { display: none; }
-    #shuffle .single { display: inline; }
+    #sample .pick:nth-child(2),
+    #shuffle .multiple {
+      display: none;
+    }
+    #shuffle .single {
+      display: inline;
+    }
   }
-  #sample small { color: var(--sea); }
+  #sample small {
+    color: var(--sea);
+  }
   #sample p {
     margin: 0;
     color: var(--muted);
@@ -426,8 +503,11 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
   const root = new URL("../", form.action);
   function switchSearch() {
     form.action = new URL(scope.value, root).href;
-    form.querySelector("input")!.placeholder =
-      ["标题、DOI、arXiv", "任务关键词或编号", "姓名或作者 ID"][scope.selectedIndex];
+    form.querySelector("input")!.placeholder = [
+      "标题、DOI、arXiv",
+      "任务关键词或编号",
+      "姓名或作者 ID",
+    ][scope.selectedIndex];
   }
   scope.hidden = false;
   scope.onchange = switchSearch;

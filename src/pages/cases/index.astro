@@ -76,7 +76,8 @@ import { cases, base } from "../../lib";
   <div class="flex justify-between my-3">
     <span aria-live="polite" id="count"></span>
     <a href={base + "registry.json"} download>
-      <Icon name="download" />下载全库 JSON
+      <Icon name="download" />
+      下载全库 JSON
     </a>
   </div>
   <section hidden id="empty" class="panel">
@@ -102,7 +103,10 @@ import { cases, base } from "../../lib";
   const params = new URLSearchParams(location.search);
   query.value = params.get("q") || "";
   const filters = [...form.querySelectorAll("select")];
-  filters.forEach((f) => (f.value = params.get(f.name) || ""));
+  filters.forEach((f) => {
+    f.value = params.get(f.name) || "";
+    if (f.selectedIndex < 0) f.selectedIndex = 0;
+  });
   const toggle = document.querySelector<HTMLButtonElement>("#toggleFilters")!;
   const options = document.querySelector<HTMLElement>("#options")!;
   function expand(open: boolean) {
@@ -123,7 +127,8 @@ import { cases, base } from "../../lib";
       const target = evidenceTarget(q, ids);
       const title = row.querySelector("strong")!.closest("a")!;
       title.hash = target;
-      const match = matches(q, ids, row.dataset.search!) &&
+      const match =
+        matches(q, ids, row.dataset.search!) &&
         filters.every((f, i) => !f.value || values[i] === f.value);
       row.hidden = !match;
       if (match) n++;
@@ -136,7 +141,11 @@ import { cases, base } from "../../lib";
     new FormData(form).forEach((v, k) => {
       if (v) p.set(k, String(v));
     });
-    history.replaceState(null, "", location.pathname + (p.size ? "?" + p : ""));
+    history.replaceState(
+      null,
+      "",
+      location.pathname + (p.size ? "?" + p : "") + location.hash,
+    );
   }
   form.oninput = run;
   form.onreset = () => setTimeout(run);
