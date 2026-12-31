@@ -2,6 +2,8 @@ import { inspectControls } from "./control-labels.mjs";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { verifyFeed } from "./verify-feed.mjs";
+import { parse } from "parse5";
+import { normalize } from "../src/find.mjs";
 import { data } from "./check.mjs";
 import { filesFor } from "../src/attachments.mjs";
 const read = (p) => readFileSync("dist/" + p, "utf8");
@@ -86,6 +88,25 @@ for (const c of data.cases) {
 }
 for (const k in data) assert.deepEqual(db[k], data[k]);
 const tasks = JSON.parse(read("tasks.json"));
+// Check each card's actual search fields after HTML entity decoding.
+function* elementsWith(node, attr) {
+  if (node.attrs?.some((a) => a.name === attr)) yield node;
+  for (const child of node.childNodes ?? []) yield* elementsWith(child, attr);
+}
+const textContent = (node) =>
+  node.value ?? (node.childNodes ?? []).map(textContent).join("");
+const queue = [...elementsWith(parse(read("queue/index.html")), "data-ids")];
+const byId = new Map(data.cases.map((c) => [c.id, c]));
+assert.equal(queue.length, tasks.length, "调查任务卡片数量");
+for (const [i, task] of tasks.entries()) {
+  const c = byId.get(task.caseId);
+  const fields = [...elementsWith(queue[i], "data-task-field")];
+  assert.deepEqual(
+    fields.map((n) => normalize(textContent(n))).sort(),
+    [c.title, c.claim, task.task].map(normalize).sort(),
+    task.caseId + " 应能按论文标题、主张和问题检索",
+  );
+}
 assert.equal(
   tasks.length,
   data.cases.flatMap((c) => c.questions.filter((q) => !q.resolved)).length,
