@@ -10,12 +10,16 @@ import AttachmentReader from "../../AttachmentReader.astro";
 import { filesFor } from "../../attachments.mjs";
 import { snapshots } from "../../snapshots.mjs";
 import { cases, positions, base, repo, tasks, link } from "../../lib";
-import { otherCasesForPaper, paperLinks } from "../../cases.mjs";
+import { indexPaperCases, paperLinks } from "../../cases.mjs";
+import PaperNavigation from "../../PaperNavigation.astro";
 export function getStaticPaths() {
-  return cases.map((c) => ({ params: { id: c.id }, props: { c } }));
+  const lookup = indexPaperCases(cases);
+  return cases.map((c) => ({
+    params: { id: c.id },
+    props: { c, ...lookup(c) },
+  }));
 }
-const { c } = Astro.props;
-const related = otherCasesForPaper(cases, c);
+const { c, related, candidates } = Astro.props;
 const files = c.evidence.flatMap(filesFor).map((file) => {
   const snapshot = snapshots.get(file.url);
   return {
@@ -88,21 +92,7 @@ const files = c.evidence.flatMap(filesFor).map((file) => {
       <a href={base + "methodology/"}>如何解读？</a>
       　出版处理不代表对研究者的定性。
     </small>
-    {related.length > 0 && (
-      <details class="mt-4">
-        <summary>同一篇论文的其他调查（{related.length}）</summary>
-        <ul class="mt-2 space-y-2">
-          {related.map((item) => (
-            <li>
-              <a href={link(item.id)}>
-                {item.explanation?.headline ?? item.claim}
-              </a>{" "}
-              <small>{item.id}</small>
-            </li>
-          ))}
-        </ul>
-      </details>
-    )}
+    <PaperNavigation {c} {related} {candidates} />
   </article>
   <div class="sectionHead">
     <h2>
