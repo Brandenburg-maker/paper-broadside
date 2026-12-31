@@ -128,5 +128,6 @@
   "EVID-000242": "submissions/vlabench-ordercondition-one-sided/README.md",
   "EVID-000243": "submissions/sari-add-coverage/README.md",
   "EVID-000244": "submissions/workarena-tight-priority-gap/README.md",
-  "EVID-000245": "submissions/autoformer-even-moving-avg/README.md"
+  "EVID-000245": "submissions/autoformer-even-moving-avg/README.md",
+  "EVID-000246": "submissions/livecodebench-resume-test-id/README.md"
 }
