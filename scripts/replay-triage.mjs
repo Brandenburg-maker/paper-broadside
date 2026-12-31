@@ -1,10 +1,21 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  mkdtempSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { posix, join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { parseSubmission } from "../src/submission.mjs";
+import { parseSections, parseSubmission } from "../src/submission.mjs";
 import { parseFigures } from "../src/figures.mjs";
+import {
+  arxivFromDoi,
+  arxivVersion,
+  normalizeDoi,
+} from "../skills/author-paper-review/scripts/identity.mjs";
 
 const repo = "stlin256/paper-broadside";
 const fields =
@@ -33,22 +44,111 @@ const mainPath = /^submissions\/(?:[^/]+\.md|[^/]+\/README\.md)$/;
 const isPaper = (f) =>
   f.path.startsWith("submissions/") && f.path !== "submissions/TEMPLATE.md";
 const shaIn = (s, sha) =>
-  [...s.matchAll(/\b[a-f\d]{7,40}\b/gi)].some((m) =>
-    sha.startsWith(m[0].toLowerCase()),
+  Boolean(sha) &&
+  [...(s || "").matchAll(/\b[a-f\d]{7,40}\b/gi)].some((m) =>
+    sha.toLowerCase().startsWith(m[0].toLowerCase()),
   );
+function openFence(line) {
+  const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  if (!match) return null;
+  if (match[1][0] === "`" && match[2].includes("`")) return null;
+  return { char: match[1][0], len: match[1].length };
+}
+function isClosingFence(line, fence) {
+  const match = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+  return Boolean(
+    match && match[1][0] === fence.char && match[1].length >= fence.len,
+  );
+}
+function stripFences(text) {
+  const out = [];
+  let fence = null;
+  for (const line of text.replace(/\r/g, "").split("\n")) {
+    if (!fence) {
+      const opened = openFence(line);
+      if (opened) fence = opened;
+      else out.push(line);
+    } else if (isClosingFence(line, fence)) {
+      fence = null;
+    }
+  }
+  return out.join("\n");
+}
+function stripCommentsAndFences(md) {
+  const text = md.replace(/\r/g, "");
+  const lines = text.split("\n");
+  const parts = [];
+  let fence = null;
+  let inComment = false;
+  let plain = [];
+  let offset = 0;
+  const flushPlain = () => {
+    if (!plain.length) return;
+    parts.push(plain.join("\n").replace(/<!--[\s\S]*?-->/g, ""));
+    plain = [];
+  };
+  for (const line of lines) {
+    if (!fence) {
+      if (!inComment) {
+        const opened = openFence(line);
+        if (opened) {
+          flushPlain();
+          fence = opened;
+          offset += line.length + 1;
+          continue;
+        }
+      }
+      plain.push(line);
+      let cursor = 0;
+      while (cursor < line.length) {
+        if (!inComment) {
+          const start = line.indexOf("<!--", cursor);
+          if (start < 0) break;
+          if (text.indexOf("-->", offset + start + 4) < 0) break;
+          inComment = true;
+          cursor = start + 4;
+        } else {
+          const end = line.indexOf("-->", cursor);
+          if (end < 0) break;
+          inComment = false;
+          cursor = end + 3;
+        }
+      }
+    } else if (isClosingFence(line, fence)) {
+      fence = null;
+    }
+    offset += line.length + 1;
+  }
+  flushPlain();
+  return parts.join("\n");
+}
+function sourceSection(md) {
+  const { text, headings } = parseSections(md);
+  const matches = headings.filter((h) => h.title === "来源定位");
+  if (matches.length)
+    return matches
+      .map((h) => {
+        const idx = headings.indexOf(h);
+        return stripFences(
+          text.slice(h.index + h.length, headings[idx + 1]?.index),
+        );
+      })
+      .join("\n");
+  return stripCommentsAndFences(md);
+}
 export function batches(prs) {
   const byId = new Map(prs.map((p) => [p.number, p])),
     out = new Map();
   for (const p of prs)
-    for (const c of p.comments) {
-      if (!/确认/.test(c.body)) continue;
+    for (const c of p.comments || []) {
+      if (!c.body || !/确认/.test(c.body)) continue;
       for (const m of c.body.matchAll(/#(\d+)\s+([a-f\d]{7,40})\b/gi)) {
         const q = byId.get(+m[1]);
         if (
           !q ||
           !p.author?.login ||
           q.author?.login !== p.author.login ||
-          !q.headRefOid.startsWith(m[2])
+          !q.headRefOid?.toLowerCase().startsWith(m[2].toLowerCase())
         )
           continue;
         const section = c.body
@@ -57,7 +157,7 @@ export function batches(prs) {
           .at(-1);
         out.set(q.number, {
           source: c.url,
-          authorReply: c.author.login === q.author.login,
+          authorReply: c.author?.login === q.author.login,
           partial: /原有确认不必重做/.test(section),
         });
       }
@@ -74,9 +174,9 @@ export function inspect(md, path, tree, legacy) {
   } catch (e) {
     (legacy ? notes : errors).push((legacy ? "旧稿待适配 · " : "") + e.message);
   }
-  for (const m of md
-    .replace(/^```[^]*?^```/gm, "")
-    .matchAll(/\]\(<?((?:\.\/)?evidence\/[^\s)>]+)>?\)/g)) {
+  for (const m of stripCommentsAndFences(md).matchAll(
+    /\]\(<?((?:\.\/)?evidence\/[^\s)>]+)>?\)/g,
+  )) {
     let target;
     try {
       target = decodeURIComponent(m[1].split(/[?#]/)[0]);
@@ -91,16 +191,131 @@ export function inspect(md, path, tree, legacy) {
   }
   return { errors, notes };
 }
-function paperKeys(s) {
-  return [
-    ...new Set(
-      [
-        ...s.matchAll(
-          /(?:arxiv(?:\.org\/(?:abs|pdf)\/|\s*[:：]\s*))(\d{4}\.\d{4,5})|\b(10\.\d{4,9}\/[-a-z0-9._;/]+)/gi,
-        ),
-      ].map((m) => (m[1] || m[2]).toLowerCase().replace(/[.;]+$/, "")),
-    ),
-  ];
+function cleanToken(raw) {
+  const opens = [];
+  let end = raw.length;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === "(" || ch === "[" || ch === "{") {
+      opens.push({ ch, i });
+    } else if (ch === ")" || ch === "]" || ch === "}") {
+      const want = ch === ")" ? "(" : ch === "]" ? "[" : "{";
+      if (!opens.length || opens.at(-1).ch !== want) {
+        end = i;
+        break;
+      }
+      opens.pop();
+    }
+  }
+  if (opens.length) end = Math.min(end, opens[0].i);
+  return raw.slice(0, end).replace(/[.,;:!?'"`>]+$/, "");
+}
+function addKeyFromArxiv(keys, raw) {
+  const id = arxivVersion(raw);
+  if (!id) return false;
+  keys.add(id.replace(/v\d+$/, ""));
+  return true;
+}
+function addKeyFromDoi(keys, raw) {
+  const doi = normalizeDoi(raw);
+  if (!doi) return false;
+  const trimmed = doi.replace(/\/+$/, "");
+  if (!/^10\.\d{4,}\/\S+$/i.test(trimmed)) return false;
+  const arxiv = arxivFromDoi(trimmed);
+  keys.add(arxiv ? arxiv.replace(/v\d+$/, "") : trimmed);
+  return true;
+}
+function extractFromUrl(keys, urlStr) {
+  if (addKeyFromArxiv(keys, urlStr)) return;
+  if (addKeyFromDoi(keys, urlStr)) return;
+  let url;
+  try {
+    url = new URL(urlStr);
+  } catch {
+    return;
+  }
+  if (!/^https?:$/.test(url.protocol)) return;
+  if (
+    ["arxiv.org", "www.arxiv.org", "export.arxiv.org"].includes(url.hostname) &&
+    url.pathname.includes("%")
+  ) {
+    try {
+      const decoded = decodeURIComponent(url.pathname)
+        .replace(/^\/(?:abs|pdf|html)\//i, "")
+        .replace(/(?:\.pdf|\/)$/i, "");
+      if (addKeyFromArxiv(keys, decoded)) return;
+    } catch {
+      return;
+    }
+  }
+  if (["doi.org", "dx.doi.org", "www.doi.org"].includes(url.hostname)) return;
+  let pathname = url.pathname;
+  if (pathname.includes("%")) {
+    try {
+      pathname = decodeURIComponent(pathname);
+    } catch {
+      pathname = "";
+    }
+  }
+  const pathMatch = pathname.match(/(?:^|\/)(10\.\d{4,9}\/[^?#\s]+)/i);
+  if (pathMatch) addKeyFromDoi(keys, cleanToken(pathMatch[1]));
+  for (const val of url.searchParams.values()) {
+    const paramMatch = val.match(/\b10\.\d{4,9}\/\S+/i);
+    if (paramMatch) addKeyFromDoi(keys, cleanToken(paramMatch[0]));
+  }
+}
+function consumeMatches(text, re, onToken) {
+  let out = "";
+  let prev = 0;
+  re.lastIndex = 0;
+  for (let m; (m = re.exec(text));) {
+    const token = cleanToken(m[0]);
+    if (!token) continue;
+    onToken(token);
+    out += text.slice(prev, m.index) + " ";
+    prev = m.index + token.length;
+    re.lastIndex = prev;
+  }
+  return out + text.slice(prev);
+}
+export function paperKeys(s) {
+  if (!s) return [];
+  const keys = new Set();
+  let rest = consumeMatches(
+    String(s),
+    /https?:\/\/[^\s<>"'`\u3000-\u303f\uff00-\uffef\p{Script=Han}]+/giu,
+    (token) => extractFromUrl(keys, token),
+  );
+  rest = consumeMatches(
+    rest,
+    /(?<![a-z0-9.-])(?:(?:www|export)\.)?arxiv\.org\/(?:abs|pdf|html)\/[^\s<>"'`\u3000-\u303f\uff00-\uffef\p{Script=Han}]+/giu,
+    (token) => extractFromUrl(keys, "https://" + token),
+  );
+  rest = consumeMatches(
+    rest,
+    /(?<![a-z0-9.-])(?:(?:www|dx)\.)?doi\.org\/[^\s<>"'`\u3000-\u303f\uff00-\uffef\p{Script=Han}]+/giu,
+    (token) => extractFromUrl(keys, "https://" + token),
+  );
+  for (const m of rest.matchAll(
+    /\barxiv\s*[:：]\s*((?:\d{4}\.\d{4,5}|[a-z][\w.-]*\/\d{7})(?:v\d+)?)(?![a-z0-9])/gi,
+  ))
+    addKeyFromArxiv(keys, m[1]);
+  consumeMatches(
+    rest,
+    /\b10\.\d{4,9}(?:\/|%2f)[^\s<>"'`\u3000-\u303f\uff00-\uffef\p{Script=Han}]+/giu,
+    (raw) => {
+      let token = raw;
+      if (token.includes("%")) {
+        try {
+          token = decodeURIComponent(token);
+        } catch {
+          // Keep malformed percent sequence intact rather than truncating at %.
+        }
+      }
+      addKeyFromDoi(keys, token);
+    },
+  );
+  return [...keys];
 }
 export function assess(p, tree, read, batch) {
   const sha = p.headRefOid,
@@ -171,35 +386,36 @@ export function assess(p, tree, read, batch) {
     r.errors.push(...errors);
     r.notes.push(...notes);
     text += md + "\n";
-    const src = md.split(/^## 来源定位\s*$/m)[1]?.split(/^## /m)[0] || md;
-    r.keys.push(...paperKeys(src));
+    r.keys.push(...paperKeys(sourceSection(md)));
   }
+  r.keys = [...new Set(r.keys)];
   r.attachments = files.length - mains.length;
   const own = [
     p,
-    ...p.comments.filter((c) => c.author.login === p.author.login),
+    ...p.comments.filter((c) => c.author?.login === p.author.login),
   ];
   const cleaned = own.map((c) => ({
     ...c,
-    body: c.body
+    body: (c.body || "")
       .replace(/<!--[\s\S]*?-->/g, "")
       .replace(/^\s*- \[ \].*$/gm, "")
       .replace(/^>.*$/gm, ""),
   }));
   const declaration = cleaned.map((c) => c.body).join("\n");
-  r.binding = declaration.includes(sha)
-    ? "完整 SHA"
-    : shaIn(declaration, sha)
-      ? "短 SHA"
-      : "未匹配";
+  r.binding =
+    sha && declaration.toLowerCase().includes(sha.toLowerCase())
+      ? "完整 SHA"
+      : shaIn(declaration, sha)
+        ? "短 SHA"
+        : "未匹配";
   r.model =
     /GPT[- ]?\d|Gemini\s*\d|DeepSeek(?:[- ]?[VR]\d|（DeepSeek Harness）)|Qwen[- ]?\d|未使用\s*AI/i.test(
       declaration + text,
     );
   if (!r.model) r.notes.push("模型名称待核");
-  const other = p.comments.filter((c) => c.author.login !== p.author.login);
+  const other = p.comments.filter((c) => c.author?.login !== p.author.login);
   r.hint = other.findLast((c) =>
-    /本人|操作者|待确认|请.{0,25}确认|补充.{0,25}确认/.test(c.body),
+    /本人|操作者|待确认|请.{0,25}确认|补充.{0,25}确认/.test(c.body || ""),
   )?.url;
   r.attestation = cleaned.findLast(
     (c) =>
@@ -210,9 +426,9 @@ export function assess(p, tree, read, batch) {
   const last = p.comments.at(-1);
   if (
     last &&
-    last.author.login === p.author.login &&
+    last.author?.login === p.author.login &&
     shaIn(last.body, sha) &&
-    /核对范围|核对稿一致|已核对/.test(last.body)
+    /核对范围|核对稿一致|已核对/.test(last.body || "")
   )
     r.followup = last.url;
   const explicit = cleaned.some(
@@ -247,7 +463,7 @@ export function assess(p, tree, read, batch) {
     !pending &&
     r.model &&
     !batch &&
-    !other.some((c) => /暂缓合并|请修订|请补充|需要修改/.test(c.body))
+    !other.some((c) => /暂缓合并|请修订|请补充|需要修改/.test(c.body || ""))
   )
     return done("独立核查候选");
   if (
@@ -318,6 +534,10 @@ function replay(prs, dir) {
     );
   return rows;
 }
+const cell = (value) =>
+  String(value ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/(\\*)\|/g, (_, bs) => bs + bs + "\\|");
 export function markdown(rows) {
   const groups = Object.groupBy(rows, (r) => r.state);
   console.log("# 开放 PR 只读分流\n");
@@ -345,12 +565,12 @@ export function markdown(rows) {
         .filter((u) => u.startsWith("https://github.com/" + repo + "/pull/"))
         .map((u) => "[讨论](" + u + ")");
       const notes = [
-        ...r.errors,
-        ...r.notes,
+        ...(r.errors || []),
+        ...(r.notes || []),
         ...links,
         r.followup ? "优先核对最新回复" : r.attestation ? "有版本确认线索" : "",
         r.batch?.partial ? "批次已有部分确认" : r.batch ? "批次记录" : "",
-        ...r.matches,
+        ...(r.matches || []),
       ];
       console.log(
         "| [#" +
@@ -362,13 +582,13 @@ export function markdown(rows) {
           ") " +
           (r.draft ? "D" : "") +
           " | " +
-          r.sha.slice(0, 9) +
+          cell((r.sha || "").slice(0, 9)) +
           " | " +
-          r.build +
+          cell(r.build) +
           " | " +
-          (r.binding || "—") +
+          cell(r.binding || "—") +
           " | " +
-          notes.filter(Boolean).join(" · ") +
+          cell(notes.filter(Boolean).join(" · ")) +
           " |",
       );
     }
@@ -450,5 +670,11 @@ function main() {
     if (!offline) rmSync(dir, { recursive: true, force: true });
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+// Older Node releases may lack import.meta.main. Compare physical paths there.
+if (
+  import.meta.main ??
+  (process.argv[1] &&
+    existsSync(process.argv[1]) &&
+    realpathSync(process.argv[1]) === realpathSync(import.meta.filename))
+)
   main();
