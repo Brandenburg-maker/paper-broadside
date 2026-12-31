@@ -85,7 +85,7 @@ AI 可以帮你查资料、复算和整理附件。公开前请自己核对。�
 
 ## 一起开发
 
-欢迎直接提代码、设计稿、测试用例，也欢迎挑战现有架构。小改动直接发 PR。涉及数据兼容、搜索方案或审核流程的改动，建议先[开一个架构讨论 Issue](https://github.com/stlin256/paper-broadside/issues/new?template=engineering.md)。
+欢迎直接提代码、设计稿、测试用例，也欢迎挑战现有架构。小改动直接发 PR。涉及数据兼容、搜索方案或审核流程的改动，建议先[开一个架构讨论 Issue](https://github.com/stlin256/paper-broadside/issues/new?template=engineering.md)。本地环境、测试与构建命令见[工程贡献指南](docs/ENGINEERING.md)。
 
 ~~~mermaid
 flowchart LR
