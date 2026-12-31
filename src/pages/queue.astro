@@ -8,7 +8,7 @@ const byId = new Map(cases.map((c) => [c.id, c]));
 <Layout title="调查任务">
   <code>02 / COMMUNITY REVIEW</code>
   <h1 class="mascot">
-    <img src={base + "lookout.webp"} width="72" height="67" alt="" />
+    <img src={base + "ui/lookout.webp"} width="72" height="67" alt="" />
     开放调查 · {tasks.length}
   </h1>
   <p>
@@ -44,7 +44,7 @@ const byId = new Map(cases.map((c) => [c.id, c]));
   const q = document.querySelector<HTMLInputElement>("#taskQuery")!;
   q.value = new URLSearchParams(location.search).get("q") || "";
   // Index the visible research fields once. Action labels repeat on every card.
-  const entries = Array.from(
+  const indexTasks = () => Array.from(
     document.querySelectorAll<HTMLElement>(".taskGrid article"),
     (row) => ({
       row,
@@ -57,7 +57,9 @@ const byId = new Map(cases.map((c) => [c.id, c]));
       ),
     }),
   );
+  let entries: ReturnType<typeof indexTasks> | undefined;
   function filterTasks() {
+    entries ??= indexTasks();
     const query = queryFor(q.value);
     let count = 0;
     for (const { row, ids, text } of entries) {
@@ -68,5 +70,5 @@ const byId = new Map(cases.map((c) => [c.id, c]));
     history.replaceState(null, "", location.pathname + (q.value ? "?q=" + encodeURIComponent(q.value) : "") + location.hash);
   }
   q.oninput = filterTasks;
-  filterTasks();
+  if (q.value) filterTasks();
 </script>

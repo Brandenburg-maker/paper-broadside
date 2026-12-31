@@ -112,6 +112,8 @@ export function initReader(root: HTMLElement) {
   let files: Attachment[] = [];
   let current: AbortController | undefined;
   let objectURL: string | undefined;
+  let nearby: IntersectionObserver | undefined;
+  let firstSnapshot = -1;
 
   function reset() {
     current?.abort();
@@ -243,6 +245,8 @@ export function initReader(root: HTMLElement) {
   }
 
   async function select(index: number) {
+    nearby?.disconnect();
+    firstSnapshot = -1;
     reset();
     const file = files[index];
     picker.selectedIndex = index;
@@ -354,8 +358,19 @@ export function initReader(root: HTMLElement) {
     });
     if (!files.length) return;
     const first = files.findIndex((file) => file.local || file.snapshot);
-    if (first >= 0) select(first);
-    else {
+    if (first >= 0 && files[first].local) select(first);
+    else if (first >= 0) {
+      // Keep the reader and its anchors in the document. Only fetch and
+      // parse a snapshot once the reader approaches the viewport.
+      firstSnapshot = first;
+      picker.selectedIndex = -1;
+      evidence.hidden = true;
+      find("[data-filename]").textContent = "附件阅读器";
+      nearby = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting && firstSnapshot >= 0) select(firstSnapshot);
+      }, { rootMargin: "320px 0px" });
+      nearby.observe(root);
+    } else {
       picker.selectedIndex = -1;
       find("[data-filename]").textContent = "附件阅读器";
       evidence.hidden = true;
@@ -379,6 +394,7 @@ export function initReader(root: HTMLElement) {
   }
   expand.onclick = () => {
     if (dialog.open) return collapse();
+    if (firstSnapshot >= 0) select(firstSnapshot);
     root.style.minHeight = root.offsetHeight + "px";
     dialog.showModal();
     move(dialog);

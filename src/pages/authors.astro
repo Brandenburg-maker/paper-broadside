@@ -13,7 +13,7 @@ const lookup = cases.map(({ id, doi, paperUrl, title }) => ({
 
 <Layout title="作者论文索引">
   <h1 class="mascot">
-    <img src={base + "doi.webp"} width="70" height="68" alt="" />
+    <img src={base + "ui/doi.webp"} width="70" height="68" alt="" />
     作者论文索引
   </h1>
   <p>
@@ -195,9 +195,8 @@ const lookup = cases.map(({ id, doi, paperUrl, title }) => ({
     mergeLibrary,
   } from "../library.mjs";
   const $ = (q) => document.querySelector(q);
-  const lib = $("#library"),
-    base = lib.dataset.base,
-    registry = indexRegistryCases(JSON.parse(lib.dataset.cases));
+  const lib = $("#library"), base = lib.dataset.base;
+  let registry;
   const input = $("form input"),
     msg = $("#msg"),
     options = $("#choices"),
@@ -278,6 +277,7 @@ const lookup = cases.map(({ id, doi, paperUrl, title }) => ({
     $("#save").disabled = !items.some((x) => x.selected);
   }
   function merge(r) {
+    registry ??= indexRegistryCases(JSON.parse(lib.dataset.cases));
     mergeCoverage(sources, r);
     mergeLibrary(items, r);
     $("#results").hidden = false;

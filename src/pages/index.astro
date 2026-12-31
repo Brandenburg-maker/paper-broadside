@@ -1,7 +1,6 @@
 ---
 import Hands from "../Hands.astro";
 import Sponsor from "../Sponsor.astro";
-import Swarm from "../Swarm.astro";
 import Star from "../Star.astro";
 import Icon from "../Icon.astro";
 import Agent from "../Agent.astro";
@@ -9,7 +8,6 @@ import Layout from "../Layout.astro";
 import Row from "../Row.astro";
 import { cases, base, data, tasks, link } from "../lib";
 import { updates, feeds, pool } from "../home";
-const enableSwarm = false;
 // The artwork is 3:2 and constrained to 175px / 320px tall by object-fit.
 const heroSizes = "(max-width: 720px) 263px, (max-width: 900px) 42vw, min(46vw, 480px)";
 const avifSet = [360, 540, 810, 960].map(w => `${base}battleship-${w}.avif ${w}w`).join(", ");
@@ -34,17 +32,6 @@ const heroSet = [420, 720, 960].map(w => `${base}battleship-${w}.webp ${w}w`).jo
           alt="岸上的大炮向海上战舰开火"
         />
       </picture>
-      {enableSwarm && (
-        <button hidden type="button" class="swarm-trigger" aria-haspopup="dialog" aria-controls="swarm">
-          <canvas aria-hidden="true"></canvas>
-          <span>
-            <svg viewBox="0 0 16 16" width="14" height="14" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true">
-              <path d="M6 2H2v4m8-4h4v4M2 10v4h4m4 0h4v-4" />
-            </svg>
-            探索案件
-          </span>
-        </button>
-      )}
     </div>
     <div class="relative">
       <div class="tag">PIR　 /　 AI 论文证据库</div>
@@ -72,7 +59,6 @@ const heroSet = [420, 720, 960].map(w => `${base}battleship-${w}.webp ${w}w`).jo
       </div>
     </div>
   </div>
-  <Fragment slot="overlay">{enableSwarm && <Swarm />}</Fragment>
   <Hands />
   <div class="discovery" id="discoveries">
     <section>
@@ -276,48 +262,7 @@ const heroSet = [420, 720, 960].map(w => `${base}battleship-${w}.webp ${w}w`).jo
 <style>
   .hero { overflow: clip; }
   .art { display: grid; }
-  .art picture, .swarm-trigger { grid-area: 1 / 1; min-width: 0; }
-  .art[data-ready] img { opacity: 0; }
-  .swarm-trigger, .swarm-trigger:active {
-    position: relative;
-    background: transparent;
-    padding: 0;
-    color: var(--muted);
-    transform: none;
-    filter: none;
-    cursor: zoom-in;
-    user-select: none;
-    touch-action: pan-y pinch-zoom;
-  }
-  .swarm-trigger canvas {
-    position: absolute;
-    inset: -10%;
-    width: 120%;
-    height: 120%;
-    object-fit: contain;
-    pointer-events: none;
-  }
-  .swarm-trigger span {
-    position: absolute;
-    right: 0;
-    bottom: 5%;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 9px;
-    font-size: 12px;
-    font-weight: 500;
-    border: 1px solid var(--line);
-    border-radius: 24px;
-    background: var(--card);
-  }
-  .swarm-trigger:is(:hover, :focus-visible) span {
-    color: var(--ink);
-    border-color: var(--sea);
-  }
-  @media (max-width: 1000px) {
-    .swarm-trigger span { right: 0; bottom: 1%; font-size: 11px; padding: 4px 6px; gap: 4px; }
-  }
+  .art picture { min-width: 0; }
   .sampling { container-type: inline-size; }
   #sample { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   #shuffle .single { display: none; }
