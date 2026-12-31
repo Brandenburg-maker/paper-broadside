@@ -1,7 +1,7 @@
 ---
 import Layout from "../Layout.astro";
-import { cases, link } from "../lib";
-import { lessons, outcome, explanation } from "../labStories.mjs";
+import { lab } from "../lab";
+import { outcome, explanation } from "../labStories.mjs";
 import { editions } from "../revisions.mjs";
 const chapter = editions["EVT-000160"];
 ---
@@ -9,8 +9,7 @@ const chapter = editions["EVT-000160"];
   <h1>互动核查</h1>
   <p>选一个条件，看计算结果怎么变。除 StarVLA 的表格复算外，以下均为规则演示或对照试算，不能当作模型实测成绩。</p>
   <div class="grid md:grid-cols-2 gap-4 my-3">
-    {lessons.map(({id,project,topic,title,setup,choices,initial}) => {
-      const c = cases.find(c => id === "starvla" ? c.evidence.some(e => e.id === chapter.evidence) : c.explanation?.demo === id);
+    {lab.map(({id,project,topic,title,setup,choices,initial,href}) => {
       return <section class="panel" id={id}>
         <small>{project} · {topic}</small>
         <h2>{title}</h2>
@@ -26,7 +25,7 @@ const chapter = editions["EVT-000160"];
             <p>{explanation(id,n)}</p>
           </div>)}
         </div>
-        <a href={link(c.id) + (id === "starvla" ? "#" + chapter.evidence : "#story")}>查看案件与证据 →</a>
+        <a href={href}>查看案件与证据 →</a>
         {id === "starvla" && <>　<a href={chapter.url1}>原表 ↗</a>　<a href={chapter.url2}>修订表 ↗</a></>}
       </section>
     })}
