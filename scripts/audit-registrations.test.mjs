@@ -16,6 +16,8 @@ import {
   readerPolicy,
 } from "./audit-registrations.mjs";
 
+import { readMergedHistory } from "./audit-pr-history.mjs";
+
 const repo = "https://github.com/stlin256/paper-broadside";
 const path = "submissions/example/README.md";
 const second = "submissions/another.md";
@@ -97,6 +99,84 @@ test("missing contributor is actionable; absent/deleted account is uncertain", (
   assert.deepEqual(codes(audit(p)), ["unknown-author"]);
   p.author = { login: "helper[bot]", is_bot: true };
   assert.equal(audit(p).status, "ok");
+});
+
+function fromHistory(p, author) {
+  const { prs } = readMergedHistory(
+    "stlin256/paper-broadside",
+    undefined,
+    (query) => {
+      assert.match(query, /author \{ login __typename/);
+      return {
+        pullRequests: {
+          totalCount: 1,
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [
+            {
+              ...p,
+              author,
+              files: {
+                nodes: p.files,
+                totalCount: p.files.length,
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+            },
+          ],
+        },
+      };
+    },
+  );
+  return prs[0];
+}
+
+test("known Actor types take precedence over legacy login and bot heuristics", () => {
+  const cases = [
+    [{ login: "alice", __typename: "User", databaseId: 42 }, []],
+    [
+      { login: "alice", __typename: "User", databaseId: 99 },
+      ["credit-identity-conflict"],
+    ],
+    [
+      { login: "helper[bot]", __typename: "User", databaseId: 99 },
+      ["credit-not-found"],
+    ],
+    [{ login: "helper", __typename: "Bot" }, []],
+    [{ login: "alice", __typename: "Mannequin" }, ["unknown-author"]],
+    [{ login: "helper[bot]", __typename: "Mannequin" }, ["unknown-author"]],
+    [{ login: "alice", __typename: "Organization" }, ["unknown-author"]],
+    [
+      { login: "alice", __typename: "EnterpriseUserAccount" },
+      ["unknown-author"],
+    ],
+    [{ login: "alice" }, ["unknown-author"]],
+    [null, ["unknown-author"]],
+  ];
+  for (const [author, expected] of cases) {
+    const p = fromHistory(pr([]), author);
+    assert.deepEqual(codes(audit(p)), expected);
+  }
+
+  // Older gh pr list --json inputs have no Actor type. Preserve their
+  // numeric-ID, login-only and bot compatibility paths.
+  for (const author of [
+    { login: "renamed", databaseId: 42 },
+    { login: "alice" },
+    { login: "helper[bot]" },
+    { login: "helper", isBot: true },
+    { login: "helper", is_bot: true },
+  ]) {
+    assert.equal(audit({ ...pr([]), author }).status, "ok");
+  }
+
+  // Unknown credit attribution must not short-circuit research findings.
+  const p = fromHistory(pr(), { login: "alice", __typename: "Mannequin" });
+  const s = snapshot();
+  s.evidence = [];
+  s.events = [];
+  s.readers = {};
+  const row = audit(p, s);
+  assert.deepEqual(codes(row), ["unknown-author", "registration-not-found"]);
+  assert.equal(row.status, "attention");
 });
 
 test("repository snapshot must actually contain merged commit", () => {
@@ -431,6 +511,19 @@ test("CLI integration: committed Git snapshots, original blobs and production lo
     put("data/reader-sources.json", { "EVID-000001": path });
     const registered = commit("registered");
     assert.equal(run(registered).status, "ok");
+    // Carry a typed GraphQL Actor through the same JSON transport used by
+    // --input and the actual CLI/snapshot reconciliation path.
+    const typed = fromHistory(record, {
+      login: "alice",
+      __typename: "Mannequin",
+    });
+    writeFileSync(input, JSON.stringify([typed]));
+    assert.deepEqual(codes(run(registered)), ["unknown-author"]);
+    assert.deepEqual(codes(run(merge)), [
+      "unknown-author",
+      "registration-not-found",
+    ]);
+    writeFileSync(input, JSON.stringify([record]));
     // A nested JSON file is invisible to the real registry's immediate-child loader.
     put("data/evidence/example.json", []);
     put("data/events/example.json", []);

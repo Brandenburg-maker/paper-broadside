@@ -197,9 +197,14 @@ export function reconcile(prs, snapshot, observations) {
           : null;
       const rawId = String(pr.author?.databaseId ?? "");
       const id = /^\d+$/.test(rawId) ? rawId : "";
-      const bot =
-        pr.author?.is_bot || pr.author?.isBot || login?.endsWith("[bot]");
-      if (!login) {
+      // GraphQL Actors can also be migration placeholders or other
+      // non-user identities. Only legacy input may use the login/bot heuristic.
+      const typed = pr.author && Object.hasOwn(pr.author, "__typename");
+      const actorType = pr.author?.__typename;
+      const bot = typed
+        ? actorType === "Bot"
+        : pr.author?.is_bot || pr.author?.isBot || login?.endsWith("[bot]");
+      if (!login || (typed && actorType !== "User" && actorType !== "Bot")) {
         add("uncertain", "unknown-author", "投稿人账号不可确认");
       } else if (!bot) {
         const conflict = wall.some(
@@ -555,7 +560,7 @@ function main() {
       );
     if (incompleteFiles)
       console.log(
-        `文件列表不完整：${incompleteFiles} 个 PR（逐条待确认，不影响 PR 枚举范围）`,
+        `文件列表不完整：${incompleteFiles} 个 PR（需人工核对，不影响 PR 枚举范围）`,
       );
     for (const r of rows) {
       if (!args.all && r.status === "ok") continue;

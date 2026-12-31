@@ -145,6 +145,7 @@ export function readMergedHistory(repo, limit, request = graphql) {
         ? {
             login: author.login,
             databaseId: author.databaseId,
+            __typename: author.__typename ?? null,
             is_bot: author.__typename === "Bot",
           }
         : null,

@@ -55,6 +55,7 @@ test("default reads all 301 merged PRs across seven pages, retaining metadata", 
   assert.deepEqual(prs[0].author, {
     login: "alice",
     databaseId: 42,
+    __typename: "User",
     is_bot: false,
   });
   assert.deepEqual(scope, {
