@@ -78,18 +78,20 @@ def build_snr_buffers(
     snr_clip: float = 5.0,
     cast_f32: bool = False,
 ) -> tuple[list[float], list[float]]:
-    """Compute snr and clipped_snr buffers matching Diffusion._build_buffer."""
+    """Compute snr and clipped_snr buffers matching Diffusion._build_buffer.
+
+    Upstream computes alphas_cumprod, snr = alphas_cumprod / (1 - alphas_cumprod),
+    and clipped_snr in float64 first, then casts to float32 inside register_buffer.
+    """
     snrs = []
     clipped_snrs = []
     prod = 1.0
     for b in betas:
         prod *= 1.0 - b
-        ac = f32(prod) if cast_f32 else prod
-        s = ac / (1.0 - ac)
-        if cast_f32:
-            s = f32(s)
+        s = prod / (1.0 - prod)
         cs = min(s, snr_clip)
         if cast_f32:
+            s = f32(s)
             cs = f32(cs)
         snrs.append(s)
         clipped_snrs.append(cs)
@@ -427,6 +429,16 @@ def main() -> None:
         },
     ]
 
+    # Regression check: upstream computes snr in float64 before register_buffer casts to float32.
+    cos_ac0 = 1.0 - cos_betas[0]
+    cos_snrs_f32, _ = build_snr_buffers(cos_betas, snr_clip=snr_clip, cast_f32=True)
+    sig_snrs_f32, _ = build_snr_buffers(sig_betas, snr_clip=snr_clip, cast_f32=True)
+    premature_cos_ac0 = f32(cos_ac0)
+    premature_cos_snr0 = f32(premature_cos_ac0 / (1.0 - premature_cos_ac0))
+    assert cos_snrs_f32[0] == 24221.328125, (
+        f"unexpected upstream-order cosine k=0 float32 SNR: {cos_snrs_f32[0]}"
+    )
+
     output = {
         "schema_version": 1,
         "paper": "arXiv:2407.01392v4 (Diffusion Forcing, Appendix D.1/D.3/D.4, pp. 23-24)",
@@ -437,6 +449,13 @@ def main() -> None:
         },
         "method": "pure-Python offline recomputation (no PyTorch runtime, no GPU training, no FVD evaluation)",
         "python_version": platform.python_version(),
+        "buffer_order_regression": {
+            "note": "Upstream Diffusion._build_buffer computes alphas_cumprod and snr in float64, then casts to float32 inside register_buffer.",
+            "cosine_k0_alphas_cumprod_f64": cos_ac0,
+            "cosine_k0_upstream_order_f32_snr": cos_snrs_f32[0],
+            "cosine_k0_premature_round_f32_snr_contrast": premature_cos_snr0,
+            "sigmoid_k0_upstream_order_f32_snr": sig_snrs_f32[0],
+        },
         "schedules": {
             "sigmoid_float64": schedule_summary("sigmoid", sig_betas, snr_clip, cast_f32=False),
             "sigmoid_float32": schedule_summary("sigmoid", sig_betas, snr_clip, cast_f32=True),
@@ -444,7 +463,7 @@ def main() -> None:
             "cosine_float32": schedule_summary("cosine", cos_betas, snr_clip, cast_f32=True),
         },
         "configs": [run_config_checks(c, snr_clip=snr_clip) for c in configs],
-        "assertions": "PASS (main == paper branch; inversion for SNR > 5; normal control increases for SNR <= 5; pred_x0 unaffected; holds in both float64 and float32)",
+        "assertions": "PASS (main == paper branch; inversion for SNR > 5; normal control increases for SNR <= 5; pred_x0 unaffected; holds in both float64 and float32; cosine k=0 float32 buffer == 24221.328125)",
     }
 
     with open(args.out, "w", encoding="utf-8", newline="\n") as f:
