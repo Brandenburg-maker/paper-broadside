@@ -1,9 +1,9 @@
 # 本地 GenUI 互动与复制证据卡记录
 
-- 时间（UTC）：2026-12-31T09:22:30.893Z
+- 时间（UTC）：2026-12-31T09:42:51.113Z
 - 页面：`/paper-broadside/contribute/`，由目标仓库的本地 Astro 7.5.4 开发服务器渲染。
 - 浏览器：独立临时 profile 的无头 Chromium 127.0.6533.17；通过 localhost CDP 操作，未向 GitHub 写入或提交。
-- 输入：`README.md`；类型：新主张；关联：https://github.com/bigcode-project/bigcodebench；正文 SHA-256：`e1b30564e8171662e508345089d5a25011dc7c4352379413b29e542455a87cd6`。
+- 输入：`README.md`；类型：新主张；关联：https://github.com/bigcode-project/bigcodebench；正文 SHA-256：`e27399c326f0d0461c85c97b9c740d43fb846f890ecf03a37d6fe3e7adbe1ec1`。
 - 表单生成：`#readerError` 为空，`.proofCard` 可见；卡片标题与原稿完全一致。
 
 ## 三步互动实测

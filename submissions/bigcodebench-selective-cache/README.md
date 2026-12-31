@@ -54,7 +54,7 @@ https://github.com/bigcode-project/bigcodebench/blob/09dd993f46c3fbf3a799465bb96
 - 正常对照（`evidence/verify_output.txt` 的 CONTROL）：全新结果文件与缓存，不传 selective：`eval_task_count=3`，实际题号集合 `{BigCodeBench/0, BigCodeBench/1, BigCodeBench/2}`，pass@1=0.333333，ground-truth 缓存 3 个 key，输出 `BigCodeBench-Complete (Full)`。
 - 反例 CASE 1：`selective_evaluate="BigCodeBench/0,BigCodeBench/1"`，`eval_task_count=2`，实际题号集合 `{BigCodeBench/0, BigCodeBench/1}`，pass@1=0.5，`pass_at_k.json` 已写 `subset="full"`、`gt_pass_rate=1.0`，ground-truth 缓存只有题 0/1。
 - 反例 CASE 2：同一 `samples.jsonl` 不传 selective。输出 `Load from ground-truth ...`、`Load from previous results ...`、`BigCodeBench-Complete (Full)`、`Groundtruth pass rate: 1.000`、`pass@1: 0.500`；`eval_results.json` 中实际返回的题号集合仍是 `{BigCodeBench/0, BigCodeBench/1}`，`pass_at_k.json` 的 `subset="full"`、`pass@1=0.5`、`gt_pass_rate=1.0`。题 2 从未被评测。
-- 反例 CASE 3：按 ADVANCED_USAGE.md 278 行“删除结果文件即可重跑”，删掉 `samples_eval_results.json` 后全量重跑，抛出 `KeyError: 'BigCodeBench/2'`（`evaluate.py` 317 行访问只含 2 个 key 的 `expected_time`）。
+- 反例 CASE 3：先显式把模块缓存目录恢复为前两步使用的 `case_cache` 并断言 `evaluate_mod.CACHE_DIR == str(case_cache)`；按 ADVANCED_USAGE.md 278 行“删除结果文件即可重跑”，删掉 `samples_eval_results.json` 后全量重跑，抛出 `KeyError: 'BigCodeBench/2'`（`evaluate.py` 317 行访问只含 2 个 key 的 `expected_time`）。恢复断言与异常均在输出中打印。
 - **缓存命中独立核对**：不依赖输出中的 Full 标签或平均值，直接列出 `eval_results.json` 的键。CASE 1 与 CASE 2 实际只返回 `BigCodeBench/0、BigCodeBench/1`；把同一份合成样本放到全新目录，同时使用全新结果文件与全新真值缓存重跑，实际返回 `BigCodeBench/0、BigCodeBench/1、BigCodeBench/2` 三题，pass@1 恢复 0.333333。两相对照说明第二次确实复用了第一次的缓存结果，而非全量评测。
 
 ### 静态与实测、反证、局限

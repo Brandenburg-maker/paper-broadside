@@ -55,12 +55,8 @@ ground-truth cache keys after CASE 2: BigCodeBench/0, BigCodeBench/1
 
 Please also review CASE 2 stdout above for the printed split/subset label.
 
+=== CASE 3 CACHE TARGET: restored original case_cache; assertion passed ===
 === CASE 3: delete samples_eval_results.json (documented rerun remedy), then full run ===
-CASE 3 completed without an exception
-Load from ground-truth from <tmp>\fresh_after_case\fresh_cache\synthetic-full.pkl
-Reading samples...
-BigCodeBench-Complete (Full)
-Groundtruth pass rate: 1.000
-pass@1:	0.333
+CASE 3 raised KeyError: 'BigCodeBench/2'
 ground-truth cache keys after CASE 3: BigCodeBench/0, BigCodeBench/1
 

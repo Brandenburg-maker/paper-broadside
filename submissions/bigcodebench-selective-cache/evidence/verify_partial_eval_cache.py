@@ -339,7 +339,11 @@ def main():
         say()
 
         # The documented remedy for cached results is to delete the result file.
-        # Check whether a full rerun then works, or hits the partial ground-truth cache.
+        # Restore the cache directory used by CASE 1/2 first: the fresh control
+        # above changed the module-level CACHE_DIR and must not mask this branch.
+        instrument(evaluate_mod, eval_pkg, data_utils, case_cache, problems)
+        assert evaluate_mod.CACHE_DIR == str(case_cache)
+        say("=== CASE 3 CACHE TARGET: restored original case_cache; assertion passed ===")
         for name in ("samples_eval_results.json", "samples_pass_at_k.json"):
             path = case_dir / name
             if path.exists():
