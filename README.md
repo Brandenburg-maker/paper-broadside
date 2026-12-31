@@ -223,10 +223,6 @@ Paper Broadside is a community-maintained evidence registry for AI research. Exp
   <a href="https://github.com/stlin256/paper-broadside/pulls?q=is%3Apr+is%3Amerged">查看已合并的贡献</a> · <a href="CONTRIBUTING.md">加入我们</a>
 </p>
 
-## 互动解读
-
-[用滑杆试试 GenEval 的左右判定](https://stlin256.github.io/paper-broadside/cases/PIR-2026-000079/#story) · [互动卡投稿说明](docs/GENUI.md) · [json-render 组件目录](src/catalog.mjs)
-
 <p align="center">
   <a href="public/wechat-group.png"><img src="public/community.svg" width="850" alt="加入交流群 · 岸舰导弹-AI交流1群 · 微信扫码入群，点击查看大图"></a>
 </p>
