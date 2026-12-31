@@ -10,12 +10,16 @@ import AttachmentReader from "../../AttachmentReader.astro";
 import { filesFor } from "../../attachments.mjs";
 import { snapshots } from "../../snapshots.mjs";
 import { cases, positions, base, repo, tasks, link } from "../../lib";
-import { otherCasesForPaper, paperLinks } from "../../cases.mjs";
+import { indexPaperCases, paperLinks } from "../../cases.mjs";
+import PaperNavigation from "../../PaperNavigation.astro";
 export function getStaticPaths() {
-  return cases.map((c) => ({ params: { id: c.id }, props: { c } }));
+  const lookup = indexPaperCases(cases);
+  return cases.map((c) => ({
+    params: { id: c.id },
+    props: { c, ...lookup(c) },
+  }));
 }
-const { c } = Astro.props;
-const related = otherCasesForPaper(cases, c);
+const { c, related, candidates } = Astro.props;
 const files = c.evidence.flatMap(filesFor).map((file) => {
   const snapshot = snapshots.get(file.url);
   return {
@@ -27,7 +31,7 @@ const files = c.evidence.flatMap(filesFor).map((file) => {
 
 <Layout title={c.id} record={c}>
   <div class="crumb">
-    <a href={base + "cases/"}>← 案件库</a>
+    <a data-case-return href={base + "cases/"}>← 案件库</a>
     <code>
       {c.id} / {c.scope} / {c.category}
     </code>
@@ -88,21 +92,7 @@ const files = c.evidence.flatMap(filesFor).map((file) => {
       <a href={base + "methodology/"}>如何解读？</a>
       　出版处理不代表对研究者的定性。
     </small>
-    {related.length > 0 && (
-      <details class="mt-4">
-        <summary>同一篇论文的其他调查（{related.length}）</summary>
-        <ul class="mt-2 space-y-2">
-          {related.map((item) => (
-            <li>
-              <a href={link(item.id)}>
-                {item.explanation?.headline ?? item.claim}
-              </a>{" "}
-              <small>{item.id}</small>
-            </li>
-          ))}
-        </ul>
-      </details>
-    )}
+    <PaperNavigation {c} {related} {candidates} />
   </article>
   <div class="sectionHead">
     <h2>
@@ -250,3 +240,27 @@ const files = c.evidence.flatMap(filesFor).map((file) => {
   </p>
   <Star placement="case" />
 </Layout>
+
+<script>
+  import { caseOrigin } from "../../case-return.mjs";
+
+  const back = document.querySelector<HTMLAnchorElement>("[data-case-return]")!;
+  const nav = window.navigation;
+  const origin = caseOrigin(new URL(back.href), location, nav, document.referrer);
+  if (origin) {
+    back.href = origin.href;
+    back.textContent = origin.list ? "← 返回列表" : "← 返回上一页";
+    const initial = location.href;
+    back.addEventListener("click", (event) => {
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (origin.index != null && nav.currentEntry && nav.entries()[origin.index]?.url === origin.href) {
+        event.preventDefault();
+        history.go(origin.index - nav.currentEntry.index);
+      } else if (!nav && location.href === initial && history.length > 1) {
+        // Referrers omit fragments. Native back preserves the original group and scroll position.
+        event.preventDefault();
+        history.back();
+      }
+    });
+  }
+</script>

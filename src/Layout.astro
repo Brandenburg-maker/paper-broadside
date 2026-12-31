@@ -117,9 +117,16 @@ import Meta from "./Meta.astro";
         </button>
       </div>
     </header>
+    <script>
+      const header = document.querySelector("body > header") as HTMLElement;
+      const measureNav = () => document.documentElement.style.setProperty("--nav-height", header.offsetHeight + "px");
+      measureNav();
+      new ResizeObserver(measureNav).observe(header);
+    </script>
     <main class="wrap">
       <slot />
     </main>
+    <slot name="overlay" />
     <footer class="wrap">
       <div>
         <b>岸舰导弹-向海军论文开炮！</b>　Paper Broadside · PIR

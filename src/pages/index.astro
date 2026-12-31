@@ -1,18 +1,19 @@
 ---
-import { Preview } from "../Experiment.jsx";
-import cards from "../../data/genui.json";
+import Hands from "../Hands.astro";
 import Sponsor from "../Sponsor.astro";
+import Swarm from "../Swarm.astro";
 import Star from "../Star.astro";
 import Icon from "../Icon.astro";
 import Agent from "../Agent.astro";
 import Layout from "../Layout.astro";
 import Row from "../Row.astro";
 import { cases, base, data, tasks, link } from "../lib";
-import { updates, featured, calculators, feeds, pool } from "../home";
+import { updates, feeds, pool } from "../home";
+const enableSwarm = false;
 // The artwork is 3:2 and constrained to 175px / 320px tall by object-fit.
 const heroSizes = "(max-width: 720px) 263px, (max-width: 900px) 42vw, min(46vw, 480px)";
-const avifSet = [360, 540, 810, 960].map(w => `${base}hero${w}.avif ${w}w`).join(", ");
-const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", ");
+const avifSet = [360, 540, 810, 960].map(w => `${base}battleship-${w}.avif ${w}w`).join(", ");
+const heroSet = [420, 720, 960].map(w => `${base}battleship-${w}.webp ${w}w`).join(", ");
 ---
 
 <Layout title="科研证据登记库">
@@ -24,14 +25,26 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
         <img
           width="1536"
           height="1024"
-          src={base + "hero720.webp"}
+          src={base + "battleship-720.webp"}
           srcset={heroSet}
           sizes={heroSizes}
           fetchpriority="high"
           decoding="async"
-          alt="陆军企鹅在岸上向海军企鹅的战舰开炮"
+          draggable="false"
+          alt="岸上的大炮向海上战舰开火"
         />
       </picture>
+      {enableSwarm && (
+        <button hidden type="button" class="swarm-trigger" aria-haspopup="dialog" aria-controls="swarm">
+          <canvas aria-hidden="true"></canvas>
+          <span>
+            <svg viewBox="0 0 16 16" width="14" height="14" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true">
+              <path d="M6 2H2v4m8-4h4v4M2 10v4h4m4 0h4v-4" />
+            </svg>
+            探索案件
+          </span>
+        </button>
+      )}
     </div>
     <div class="relative">
       <div class="tag">PIR　 /　 AI 论文证据库</div>
@@ -59,22 +72,8 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
       </div>
     </div>
   </div>
-  <div class="sectionHead">
-    <h2>本期精选 · 动手试试</h2>
-    <div class="flex gap-3"><a href={base + "lab/"}>互动核查</a><a href={base + "cases/"}>浏览全部 →</a></div>
-  </div>
-  <div class="grid md:grid-cols-3 gap-4">
-    {featured.map((c) => (
-        <a class="pick" href={link(c.id) + "#story"}>
-          <Preview spec={cards[c.explanation.demo].spec} />
-          <small>{c.title.split(":")[0]}</small>
-          <h3>{c.explanation.headline}</h3>
-          <span>
-            {cards[c.explanation.demo].spec.elements.control.props.label} →
-          </span>
-        </a>
-      ))}
-  </div>
+  <Fragment slot="overlay">{enableSwarm && <Swarm />}</Fragment>
+  <Hands />
   <div class="discovery" id="discoveries">
     <section>
       <div class="sectionHead">
@@ -123,17 +122,6 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
         </a>
       ))}
     </aside>
-  </div>
-  <div class="sectionHead">
-    <h2>再算一遍</h2>
-  </div>
-  <div class="grid md:grid-cols-2 gap-4">
-    {calculators.map((c) => (
-        <a class="pick" href={link(c.id) + "#story"}>
-          <h3>{c.explanation.headline}</h3>
-          <span>打开计算器 →</span>
-        </a>
-      ))}
   </div>
   <section class="belowFeed">
     <div class="sectionHead">
@@ -228,6 +216,8 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
   <Star placement="home" />
 </Layout>
 <script>
+  import { createSampler } from "../sampling.mjs";
+
   const feeds = document.querySelectorAll<HTMLElement>(".feed");
   const tabs = document.querySelectorAll<HTMLButtonElement>("#latest,#added");
   function show(i: number) {
@@ -257,35 +247,92 @@ const heroSet = [420, 720, 960].map(w => `${base}hero${w}.webp ${w}w`).join(", "
     }, { rootMargin: "800px" });
     observer.observe(sample);
 
-    function setup(sample: HTMLElement, shuffle: HTMLButtonElement, items: Item[]) {
+    function setup(
+      sample: HTMLElement,
+      shuffle: HTMLButtonElement,
+      items: Item[],
+    ) {
+      if (!Array.isArray(items)) return;
       const slots = [...sample.querySelectorAll("a")];
-      let remaining = [...items];
-      function draw() {
-        const previous = new Set(slots.map((a) => a.getAttribute("href")));
-        if (remaining.length < slots.length) {
-          remaining = items.filter((item) => !previous.has(item.url));
-        }
-        const categories = new Set<string>();
-        for (const slot of slots) {
-          const fresh = remaining.filter((item) => !categories.has(item.category));
-          const options = fresh.length ? fresh : remaining;
-          const item = options[Math.floor(Math.random() * options.length)];
-          remaining.splice(remaining.indexOf(item), 1);
-          categories.add(item.category);
-          slot.href = item.url;
-          slot.querySelector("small")!.textContent = item.category;
-          slot.querySelector("h3")!.textContent = item.headline;
-          slot.querySelector("p")!.textContent = item.summary;
-        }
+      const sampler = createSampler(items, slots.length);
+      const section = sample.closest<HTMLElement>(".sampling");
+
+      function render() {
+        const batch: Item[] = sampler.draw();
+        if (section) section.hidden = batch.length === 0;
+        slots.forEach((slot, i) => {
+          const item = batch[i];
+          const small = slot.querySelector("small");
+          const heading = slot.querySelector("h3");
+          const summary = slot.querySelector("p");
+          if (!item) {
+            slot.hidden = true;
+            slot.removeAttribute("href");
+            if (small) small.textContent = "";
+            if (heading) heading.textContent = "";
+            if (summary) summary.textContent = "";
+            return;
+          }
+          slot.hidden = false;
+          slot.href = item.url ?? "";
+          if (small) small.textContent = item.category ?? "";
+          if (heading) heading.textContent = item.headline ?? "";
+          if (summary) summary.textContent = item.summary ?? "";
+        });
       }
-      draw();
-      shuffle.hidden = items.length < slots.length * 2;
-      shuffle.addEventListener("click", draw);
+
+      render();
+      shuffle.hidden = !sampler.canShuffle;
+      if (sampler.canShuffle) shuffle.addEventListener("click", render);
     }
   }
 </script>
 
 <style>
+  .hero { overflow: clip; }
+  .art { display: grid; }
+  .art picture, .swarm-trigger { grid-area: 1 / 1; min-width: 0; }
+  .art[data-ready] img { opacity: 0; }
+  .swarm-trigger, .swarm-trigger:active {
+    position: relative;
+    background: transparent;
+    padding: 0;
+    color: var(--muted);
+    transform: none;
+    filter: none;
+    cursor: zoom-in;
+    user-select: none;
+    touch-action: pan-y pinch-zoom;
+  }
+  .swarm-trigger canvas {
+    position: absolute;
+    inset: -10%;
+    width: 120%;
+    height: 120%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+  .swarm-trigger span {
+    position: absolute;
+    right: 0;
+    bottom: 5%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: var(--card);
+  }
+  .swarm-trigger:is(:hover, :focus-visible) span {
+    color: var(--ink);
+    border-color: var(--sea);
+  }
+  @media (max-width: 1000px) {
+    .swarm-trigger span { right: 0; bottom: 1%; font-size: 11px; padding: 4px 6px; gap: 4px; }
+  }
   .sampling { container-type: inline-size; }
   #sample { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   #shuffle .single { display: none; }

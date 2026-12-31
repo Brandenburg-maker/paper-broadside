@@ -2,6 +2,8 @@ import { inspectPage } from "./control-labels.mjs";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { verifyFeed } from "./verify-feed.mjs";
+import { parse } from "parse5";
+import { normalize } from "../src/find.mjs";
 import { data } from "./check.mjs";
 import { filesFor } from "../src/attachments.mjs";
 const read = (p) => readFileSync("dist/" + p, "utf8");
@@ -11,13 +13,37 @@ const pages = readdirSync("dist", { recursive: true }).filter((p) =>
 assert.equal(pages.length, data.cases.length + 9);
 // 首页只保留可直接浏览的记录，全文索引和随机候选池按需使用。
 assert.doesNotMatch(read("index.html"), / data-(search|fields|pool)=/);
-assert.equal(
-  read("cases/index.html").match(/ data-search=/g)?.length,
-  data.cases.length,
-);
+const library = read("cases/index.html");
+assert.doesNotMatch(library, / data-search=/);
 assert(Array.isArray(JSON.parse(read("sample.json"))));
 const base = "/paper-broadside/";
-// 每个构建页面只解析一次 parse5 树，复用检查 lang、图片 alt、标题层级、唯一 ID、表单可访问名与页内锚点。
+const swarmItems = JSON.parse(read("swarm.json"));
+const atlas = [...elementsWith(parse(library), "data-swarm-item")].map(
+  (node) => JSON.parse(node.attrs.find((a) => a.name === "data-swarm-item").value),
+);
+assert.deepEqual(
+  atlas,
+  swarmItems.map(({ text, ...summary }) => summary),
+  "案件库首屏只带分组、列表和筛选所需的元数据，顺序与完整索引一致",
+);
+assert.deepEqual(
+  swarmItems.map((item) => item.id).sort(),
+  data.cases.map((item) => item.id).sort(),
+  "每条案件应恰好出现在一个蜂群中",
+);
+for (const item of swarmItems) {
+  assert(item.text?.trim(), item.id);
+  assert.equal(item.url, base + "cases/" + item.id + "/");
+  assert(item.title?.trim(), item.id);
+  if (item.subject) assert.match(item.arxiv, /^\d{4}\.\d{4,5}$/);
+  assert(item.venues?.length && item.venues.every((v) => v.name && /^(?:\d{4})?$/.test(v.year)), item.id);
+  if (item.field) {
+    assert.match(item.work, /^W\d+$/);
+    assert.match(item.topic, /^T\d+$/);
+    assert.equal(item.subfield.slice(0, 2), item.field);
+  }
+}
+// 共用页面结构检查结果。案件库与任务页另有专用的 DOM 校验。
 const pageInfo = new Map(
   pages.map((p) => [p.replaceAll("\\", "/"), inspectPage(read(p))]),
 );
@@ -94,6 +120,25 @@ for (const c of data.cases) {
 }
 for (const k in data) assert.deepEqual(db[k], data[k]);
 const tasks = JSON.parse(read("tasks.json"));
+// Check each card's actual search fields after HTML entity decoding.
+function* elementsWith(node, attr) {
+  if (node.attrs?.some((a) => a.name === attr)) yield node;
+  for (const child of node.childNodes ?? []) yield* elementsWith(child, attr);
+}
+const textContent = (node) =>
+  node.value ?? (node.childNodes ?? []).map(textContent).join("");
+const queue = [...elementsWith(parse(read("queue/index.html")), "data-ids")];
+const byId = new Map(data.cases.map((c) => [c.id, c]));
+assert.equal(queue.length, tasks.length, "调查任务卡片数量");
+for (const [i, task] of tasks.entries()) {
+  const c = byId.get(task.caseId);
+  const fields = [...elementsWith(queue[i], "data-task-field")];
+  assert.deepEqual(
+    fields.map((n) => normalize(textContent(n))).sort(),
+    [c.title, c.claim, task.task].map(normalize).sort(),
+    task.caseId + " 应能按论文标题、主张和问题检索",
+  );
+}
 assert.equal(
   tasks.length,
   data.cases.flatMap((c) => c.questions.filter((q) => !q.resolved)).length,
