@@ -1,0 +1,7 @@
+WorkArena 的「紧凑优先级」排程任务把 1 小时间隔判定成 24 小时
+WorkArena 是 ServiceNow 上的网页智能体基准。一类任务要排变更请求日程：相邻两条最多隔 1 小时，影响大的先排。任务说明和协议都写了 1 小时，但代码只对 goal_type 恰好为 tight 时按 1 小时检查；tight priority 则按 24 小时。我们用固定提交的原函数和合成日程实测：隔 2 小时、24 小时都被判成功，同一数据改成 tight 就失败。涉及 8 个任务类；未连真实实例或跑模型。
+原说法 · WorkArena++（arXiv:2407.05291v2）用多步企业工作流评测网页智能体。tight priority 任务要求：变更请求除按影响排序外，相邻两条间隔不得超过 1 小时。仓库协议写明 tight 日程相邻请求不超过 1 小时；任务描述也把名称含 tight 的 goal_type 声明为采用 tight 设置。
+动手核对 · 构造两条各持续 1 天的变更请求，第一条结束到第二条开始隔 2 小时，影响值都是 2。调用固定提交的 ManageChangeRequestScheduleTask.validate，分别把 goal_type 设为 tight priority 与 tight；再试 1 小时、24 小时、24 小时 1 秒的间隔。
+核对结果 · 实测：tight priority 下 2 小时间隔返回 reward=1、stop=True；同一数据 goal_type 换成 tight 返回 0。间隔 24 小时仍返回 1，24 小时 1 秒才返回 0，说明有效上限是 24 小时。8 个 tight priority 任务类走这条校验。
+证据边界 · 这是固定提交加合成 API 数据的函数级实测，未连 ServiceNow、未跑浏览器或模型策略。间隔不超过 1 小时时两种 goal_type 结果一致。它只能证明这些任务类的 1 小时约束未被执行，不能据此推算历史榜单分数变化。
+来源定位 · https://github.com/ServiceNow/WorkArena/blob/e885130962f61fb64ac305497996a46cfc7d18f0/src/browsergym/workarena/tasks/compositional/manage_change_request_schedule.py#L195-L260 提交 e885130（main，2026-09-28）第 195 行的 max_difference 表达式、第 252 行的间隔比较；任务文案见同提交 src/browsergym/workarena/tasks/form.py 第 1575–1576 行；协议见 src/browsergym/workarena/data_files/setup_files/knowledge/protocols.json。
