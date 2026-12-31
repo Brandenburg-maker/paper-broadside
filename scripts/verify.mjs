@@ -13,12 +13,36 @@ const pages = readdirSync("dist", { recursive: true }).filter((p) =>
 assert.equal(pages.length, data.cases.length + 9);
 // 首页只保留可直接浏览的记录，全文索引和随机候选池按需使用。
 assert.doesNotMatch(read("index.html"), / data-(search|fields|pool)=/);
-assert.equal(
-  read("cases/index.html").match(/ data-search=/g)?.length,
-  data.cases.length,
-);
+const library = read("cases/index.html");
+assert.doesNotMatch(library, / data-search=/);
 assert(Array.isArray(JSON.parse(read("sample.json"))));
 const base = "/paper-broadside/";
+const swarmItems = JSON.parse(read("swarm.json"));
+const atlas = [...elementsWith(parse(library), "data-swarm-item")].map(
+  (node) => JSON.parse(node.attrs.find((a) => a.name === "data-swarm-item").value),
+);
+assert.deepEqual(
+  atlas,
+  swarmItems.map(({ text, ...summary }) => summary),
+  "案件库首屏只带分组、列表和筛选所需的元数据，顺序与完整索引一致",
+);
+assert.deepEqual(
+  swarmItems.map((item) => item.id).sort(),
+  data.cases.map((item) => item.id).sort(),
+  "每条案件应恰好出现在一个蜂群中",
+);
+for (const item of swarmItems) {
+  assert(item.text?.trim(), item.id);
+  assert.equal(item.url, base + "cases/" + item.id + "/");
+  assert(item.title?.trim(), item.id);
+  if (item.subject) assert.match(item.arxiv, /^\d{4}\.\d{4,5}$/);
+  assert(item.venues?.length && item.venues.every((v) => v.name && /^(?:\d{4})?$/.test(v.year)), item.id);
+  if (item.field) {
+    assert.match(item.work, /^W\d+$/);
+    assert.match(item.topic, /^T\d+$/);
+    assert.equal(item.subfield.slice(0, 2), item.field);
+  }
+}
 const progress = read("progress/index.html");
 for (const c of data.cases)
   assert(progress.includes('id="' + c.id + '"'), c.id);

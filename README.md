@@ -1,5 +1,5 @@
 <div align="center">
-<img src="public/hero720.webp" alt="岸舰导弹，陆军企鹅向海军战舰开炮" width="380">
+<img src="public/battleship-720.webp" alt="岸上的大炮向海上战舰开火" width="380">
 
 # 岸舰导弹 · Paper Broadside
 

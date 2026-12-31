@@ -1,19 +1,24 @@
 import Ajv from "ajv";
 import formats from "ajv-formats";
 import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import assert from "node:assert/strict";
-import { independentCount } from "../src/cases.mjs";
+import { compareLatest, independentCount } from "../src/cases.mjs";
 import { assertUniqueClaims } from "./case-duplicates.mjs";
 const read = (p) => JSON.parse(readFileSync(p, "utf8"));
 const ajv = formats(new Ajv());
 const sets = { cases: "case", evidence: "evidence", events: "event" };
+export function loadDir(dir, list = readdirSync) {
+  return list(dir)
+    .filter((x) => x.endsWith(".json"))
+    .sort()
+    .flatMap((x) => read(join(dir, x)));
+}
 export const data = {};
 const validators = {};
 for (const [key, name] of Object.entries(sets)) {
   validators[key] = ajv.compile(read("schema/" + name + ".schema.json"));
-  data[key] = readdirSync("data/" + key)
-    .filter((x) => x.endsWith(".json"))
-    .flatMap((x) => read("data/" + key + "/" + x));
+  data[key] = loadDir("data/" + key);
 }
 export function validate(d) {
   const ids = new Set();
@@ -35,7 +40,7 @@ export function validate(d) {
     assert(es.length, "缺少来源 " + c.id);
     const latest = d.events
       .filter((e) => e.caseId === c.id && e.status)
-      .sort((a, b) => b.date.localeCompare(a.date))[0];
+      .sort(compareLatest)[0];
     assert.equal(latest?.status ?? "未发现公开处理", c.status, c.id);
     if (c.level === "E3") assert(independentCount(es) >= 2, c.id);
   }
