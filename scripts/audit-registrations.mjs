@@ -6,11 +6,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { readMergedHistory } from "./audit-pr-history.mjs";
 
 const repo = "stlin256/paper-broadside";
-const fields =
-  "number,url,author,files,changedFiles,headRefOid,mergeCommit,mergedAt";
-const defaultLimit = 200;
 const maxBuffer = 32 * 1024 * 1024;
 const oidPattern = /^[a-f0-9]{40}$/i;
 const documentPattern = /^submissions\/(?:[^/]+\.md|[^/]+\/README\.md)$/;
@@ -474,7 +472,7 @@ function main() {
     options: {
       input: { type: "string" },
       ref: { type: "string", default: "HEAD" },
-      limit: { type: "string", default: String(defaultLimit) },
+      limit: { type: "string" },
       json: { type: "boolean" },
       all: { type: "boolean" },
       help: { type: "boolean" },
@@ -482,13 +480,18 @@ function main() {
   });
   if (args.help) {
     console.log(
-      "npm run audit:registrations -- [--limit 200 | --input prs.json] [--ref HEAD] [--all] [--json]",
+      "npm run audit:registrations -- [--limit N | --input prs.json] [--ref HEAD] [--all] [--json]（默认扫描完整历史）",
     );
     return;
   }
-  const limit = Number(args.limit);
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000)
-    throw Error("--limit 须为 1–1000");
+  if (args.input !== undefined && args.limit !== undefined)
+    throw Error("--input 与 --limit 不能同时使用");
+  const limit = args.limit === undefined ? undefined : Number(args.limit);
+  if (
+    limit !== undefined &&
+    (!/^[1-9]\d*$/.test(args.limit) || !Number.isSafeInteger(limit))
+  )
+    throw Error("--limit 须为正整数");
   const head = git(
     "rev-parse",
     "--verify",
@@ -498,28 +501,13 @@ function main() {
   const paths = git("ls-tree", "-r", "--name-only", "-z", head)
     .split("\0")
     .filter(Boolean);
-  const prs = JSON.parse(
-    args.input
-      ? readFileSync(args.input, "utf8")
-      : execFileSync(
-          "gh",
-          [
-            "pr",
-            "list",
-            "--repo",
-            repo,
-            "--base",
-            "main",
-            "--state",
-            "merged",
-            "--limit",
-            String(limit),
-            "--json",
-            fields,
-          ],
-          { encoding: "utf8", maxBuffer },
-        ),
-  );
+  const { prs, scope } =
+    args.input !== undefined
+      ? {
+          prs: JSON.parse(readFileSync(args.input, "utf8")),
+          scope: { source: "input" },
+        }
+      : readMergedHistory(repo, limit);
   if (!Array.isArray(prs)) throw Error("PR 输入须为 JSON 数组");
   const snapshot = {
     readme: git("show", head + ":README.md"),
@@ -542,19 +530,32 @@ function main() {
   const rows = reconcile(prs, snapshot, observations);
   const counts = { ok: 0, attention: 0, uncertain: 0 };
   for (const { status } of rows) counts[status]++;
-  const scope = args.input
-    ? { source: "input" }
-    : { source: "gh", limit, limitReached: rows.length >= limit };
-  const result = { snapshot: head, scope, scanned: rows.length, counts, rows };
+  const incompleteFiles = prs.filter((p) => !completeFiles(p)).length;
+  const result = {
+    snapshot: head,
+    scope,
+    scanned: rows.length,
+    incompleteFiles,
+    counts,
+    rows,
+  };
   if (args.json) console.log(JSON.stringify(result, null, 2));
   else {
     console.log(
       `快照 ${head.slice(0, 12)} · 扫描 ${rows.length} · 正常 ${counts.ok} · 待处理 ${counts.attention} · 待确认 ${counts.uncertain}`,
     );
     if (scope.source === "input") console.log("范围：输入样本，不能推断全仓库");
-    else if (scope.limitReached)
+    else if (scope.complete)
       console.log(
-        "范围：已达到查询上限，可能遗漏较早创建的 PR；可增大 --limit",
+        `范围：完整枚举本次查询的 ${scope.total} 个已合并 PR（main）`,
+      );
+    else
+      console.log(
+        `范围：仅扫描 ${rows.length}/${scope.total} 个已合并 PR（按创建时间倒序）；${scope.omitted} 个未检查，去掉 --limit 可全量扫描`,
+      );
+    if (incompleteFiles)
+      console.log(
+        `文件列表不完整：${incompleteFiles} 个 PR（逐条待确认，不影响 PR 枚举范围）`,
       );
     for (const r of rows) {
       if (!args.all && r.status === "ok") continue;

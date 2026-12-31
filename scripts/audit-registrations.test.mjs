@@ -394,6 +394,10 @@ test("CLI integration: committed Git snapshots, original blobs and production lo
       new URL("./audit-registrations.mjs", import.meta.url),
       join(dir, "scripts/audit-registrations.mjs"),
     );
+    copyFileSync(
+      new URL("./audit-pr-history.mjs", import.meta.url),
+      join(dir, "scripts/audit-pr-history.mjs"),
+    );
     const before = commit("empty registry");
     put(path, "manuscript");
     const merge = commit("merged contribution");
