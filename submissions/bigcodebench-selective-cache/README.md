@@ -1,4 +1,4 @@
-# [代码问题] BigCodeBench · 用 --selective_evaluate 跑过子集后，全量运行复用了子集结果
+# 新主张 · BigCodeBench（arXiv:2406.15877v5）
 
 ## 一句话标题
 
@@ -14,11 +14,11 @@ ADVANCED_USAGE.md 说 --selective_evaluate 只评指定子集，--subset full �
 
 ## 动手核对
 
-跑 evidence/verify_partial_eval_cache.py：它从 git 对象读取 evaluate.py，把数据换成 3 道合成题（每题 2 个样本，题 0 对、题 1/2 错）。不带 selective 全量运行一次，应评 3 题、得 1/3。再带 --selective_evaluate 评题 0、1 跑一次，然后对同一 samples.jsonl 去掉该参数跑一次。
+跑 evidence/verify_partial_eval_cache.py：它从 git 对象读取 evaluate.py，用 3 道合成题（每题 2 个样本，题 0 对、题 1/2 错）。先全量运行，应评 3 题、得 1/3。再带 --selective_evaluate 评题 0、1，然后对同一份样本取消该参数跑一次，记录两次实际题号集合与结果。
 
 ## 核对结果
 
-实测：对照组 3/3 题，pass@1=0.333。反例首跑 2 题、pass@1=0.500；第二次不传 selective，仍标 Full，pass_at_k.json 写 subset=full，eval_results.json 仅 2 题。全量应为 0.333；按文档删结果文件重跑，报 KeyError: 'BigCodeBench/2'。
+实测：全量对照实际评 {0,1,2} 题，pass@1=0.333。反例首跑 {0,1}、0.500；取消参数后仍只有 {0,1}、标 full；按文档删结果文件重跑另报 KeyError。换全新结果与缓存路径后恢复 {0,1,2}、0.333。
 
 ## 证据边界
 
@@ -41,7 +41,7 @@ https://github.com/bigcode-project/bigcodebench/blob/09dd993f46c3fbf3a799465bb96
 
 - 入口：`bigcodebench.evaluate --execution local --split complete --subset full --samples samples.jsonl [--selective_evaluate ...]`。
 - `evaluate.py` 150–154：`result_path` 只由 `samples` 路径决定，与 `selective_evaluate` 无关。
-- `evaluate.py` 225–248：把 `selected_ids` 从 `problems` 中过滤掉；之后的 ground-truth 检查只针对过滤后的题。
+- `evaluate.py` 245–248：只保留 `selected_ids` 内的题（`if k in selected_ids`）；之后的 ground-truth 检查只针对这些入选题。
 - `evaluate.py` 42–50、81–85：ground-truth 缓存文件名为 `CACHE_DIR/{dataset_hash}.pkl`，文件名只由数据集 hash 决定，不包含 `selected_ids`、资源限制或时间限制；没有现成缓存时，selective 运行只把选中题写入该文件。
 - `evaluate.py` 260–265：一旦 `result_path` 存在就直接 `json.load`，跳过整个评测与第 326 行的 `len(completion_id) == len(problems)` 覆盖检查。
 - `evaluate.py` 360–380：`total`/`base_correct` 只遍历 `results["eval"]` 中且属于 `problems` 的题；随后写 `split`、`subset`（这里写的是数据集子集 full/hard，不是 selective 范围）和 `gt_pass_rate`。
@@ -51,18 +51,20 @@ https://github.com/bigcode-project/bigcodebench/blob/09dd993f46c3fbf3a799465bb96
 - 运行：`python evidence/verify_partial_eval_cache.py --repo /path/to/bigcodebench --output evidence/verify_output.txt`（Python 3.11.9 + numpy 2.4.2）。
 - 脚本以 `git show 09dd993f46c3fbf3a799465bb96d524edcb0b199:<path>` 读取 `bigcodebench/evaluate.py`、`bigcodebench/eval/__init__.py`、`bigcodebench/eval/utils.py`、`bigcodebench/data/utils.py` 并执行原代码；仅用占位模块替代缺失或不适合离线运行的重依赖（gradio_client、e2b、termcolor、tqdm、datasets、appdirs、tempdir、wget）。数据加载用 3 个合成 problem 替换 `get_bigcodebench`/`get_bigcodebench_hash`；`ProcessPoolExecutor` 换成进程内执行器；`untrusted_check`/`trusted_check` 用按标记返回 PASS/FAIL 和固定时间的函数替换。聚合、缓存、pass@k、文件读写均为仓库原逻辑。
 - 合成数据：题 `BigCodeBench/0,1,2`，每题 2 个样本；按定义只有题 0 的解通过（c/n = 2/2），题 1、2 为 0/2。全量 pass@1 应为 (1+0+0)/3 = 0.333333。
-- 正常对照（`evidence/verify_output.txt` 的 CONTROL）：全新结果文件与缓存，不传 selective：`eval_task_count=3`，pass@1=0.333333，ground-truth 缓存 3 个 key，输出 `BigCodeBench-Complete (Full)`。
-- 反例 CASE 1：`selective_evaluate="BigCodeBench/0,BigCodeBench/1"`，`eval_task_count=2`，pass@1=0.5，`pass_at_k.json` 已写 `subset="full"`、`gt_pass_rate=1.0`，ground-truth 缓存只有题 0/1。
-- 反例 CASE 2：同一 `samples.jsonl` 不传 selective。输出 `Load from ground-truth ...`、`Load from previous results ...`、`BigCodeBench-Complete (Full)`、`Groundtruth pass rate: 1.000`、`pass@1: 0.500`；`eval_results.json` 仍只有题 0/1，`pass_at_k.json` 的 `subset="full"`、`pass@1=0.5`、`gt_pass_rate=1.0`。题 2 从未被评测。
+- 正常对照（`evidence/verify_output.txt` 的 CONTROL）：全新结果文件与缓存，不传 selective：`eval_task_count=3`，实际题号集合 `{BigCodeBench/0, BigCodeBench/1, BigCodeBench/2}`，pass@1=0.333333，ground-truth 缓存 3 个 key，输出 `BigCodeBench-Complete (Full)`。
+- 反例 CASE 1：`selective_evaluate="BigCodeBench/0,BigCodeBench/1"`，`eval_task_count=2`，实际题号集合 `{BigCodeBench/0, BigCodeBench/1}`，pass@1=0.5，`pass_at_k.json` 已写 `subset="full"`、`gt_pass_rate=1.0`，ground-truth 缓存只有题 0/1。
+- 反例 CASE 2：同一 `samples.jsonl` 不传 selective。输出 `Load from ground-truth ...`、`Load from previous results ...`、`BigCodeBench-Complete (Full)`、`Groundtruth pass rate: 1.000`、`pass@1: 0.500`；`eval_results.json` 中实际返回的题号集合仍是 `{BigCodeBench/0, BigCodeBench/1}`，`pass_at_k.json` 的 `subset="full"`、`pass@1=0.5`、`gt_pass_rate=1.0`。题 2 从未被评测。
 - 反例 CASE 3：按 ADVANCED_USAGE.md 278 行“删除结果文件即可重跑”，删掉 `samples_eval_results.json` 后全量重跑，抛出 `KeyError: 'BigCodeBench/2'`（`evaluate.py` 317 行访问只含 2 个 key 的 `expected_time`）。
+- **缓存命中独立核对**：不依赖输出中的 Full 标签或平均值，直接列出 `eval_results.json` 的键。CASE 1 与 CASE 2 实际只返回 `BigCodeBench/0、BigCodeBench/1`；把同一份合成样本放到全新目录，同时使用全新结果文件与全新真值缓存重跑，实际返回 `BigCodeBench/0、BigCodeBench/1、BigCodeBench/2` 三题，pass@1 恢复 0.333333。两相对照说明第二次确实复用了第一次的缓存结果，而非全量评测。
 
 ### 静态与实测、反证、局限
 
-- 静态读码结论：缓存路径/缓存键不含 selective 范围，结果缓存加载分支缺少覆盖检查，ground-truth 缓存只写过滤后的题。实测确认了上述题数、数值、输出标签和异常。
+- 静态读码结论：缓存路径/缓存键不含 selective 范围，结果缓存加载分支缺少覆盖检查，ground-truth 缓存只写入选的题。实测用实际题号集合确认了缓存命中，并确认全量题数、数值、输出标签和异常。
 - 最强反证或替代解释：`ADVANCED_USAGE.md` 278 行明确说结果文件会缓存、删除可重跑，说明“复用旧结果”是设计行为；`analysis/get_results.py` 82–83、207–208 行也只在 `len(data["eval"]) >= len(tids)` 时汇总，残缺的 `eval_results.json` 不会进入该脚本生成的榜单表。因此不能据此推断已发表分数错误。
 - 但替代解释不足以消除问题：selective 运行把 2 题结果写到与全量同名的文件，且 `pass_at_k.json` 标注 `subset=full` 而没有任何字段记录实际只评了 2 题；全量调用既不补齐也不警告；即使照文档删除结果文件，只含 2 题的 ground-truth 缓存仍会让全量重跑崩溃。也就是说，缓存本意即使是续跑，缺失题也无法续完。
 - 未做项：未下载或运行 148/1140 题真实数据；未生成真实 LLM 样本；未跑 gradio/e2b 路径；未验证其他合法工作流是否触发同一问题；未向维护者确认该行为是否有意。
-- 其它候选（未作为本稿主张）：`syncheck.py` 60–62 行 `nfiles <= nsample_check` 方向疑似与报错文案相反；`sanitize.py` 223 行在 `is_folder` 且代码变化时引用未定义的 `samples`。仅记录，未展开实测。
+- 其它相关检查（不属于本稿主张）：`syncheck.py` 60–62 行 `nfiles <= nsample_check` 方向问题另见同批独立投稿 PR #436；`sanitize.py` 223 行在 `is_folder` 且代码变化时引用未定义的 `samples` 未展开实测。
+- 日志脱敏：`verify_output.txt` 把本机临时目录规范为 `<tmp>`、传入仓库路径规范为 `<repo>`；保留提交号、相对文件名、实际题号集合、输出标签和错误类型，不包含本机路径。
 
 ### 查重
 

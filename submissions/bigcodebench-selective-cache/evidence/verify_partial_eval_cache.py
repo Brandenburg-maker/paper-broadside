@@ -241,13 +241,18 @@ def main():
     ).stdout.decode().strip()
 
     lines = []
+    root = None
 
     def say(text=""):
+        text = str(text)
+        if root is not None:
+            text = text.replace(str(root), "<tmp>")
+        text = text.replace(str(repo.resolve()), "<repo>").replace(str(repo), "<repo>")
         lines.append(str(text))
         print(text)
 
     say("BigCodeBench partial-result reuse check")
-    say(f"repo: {repo}")
+    say("repo: <repo> (path supplied with --repo; local paths normalized in this log)")
     say(f"HEAD: {head} (pinned commit: {COMMIT})")
     say("script license: MITNC-1.0; output license: CC BY 4.0")
     say("source loaded from git objects at run time; no repository source embedded")
@@ -296,6 +301,27 @@ def main():
         say("=== CASE 2: same samples file, NO --selective_evaluate (full run) ===")
         say(out2.rstrip())
         say("summary: " + json.dumps(second, ensure_ascii=True, sort_keys=True))
+        say()
+
+        say("=== CACHE-HIT CHECK: compare actual scored task-id sets ===")
+        say("CASE 1 actual scored task ids: " + ", ".join(first["eval_task_ids"]))
+        say("CASE 2 actual scored task ids: " + ", ".join(second["eval_task_ids"]))
+        fresh_dir = root / "fresh_after_case"
+        fresh_dir.mkdir()
+        fresh_samples = fresh_dir / "samples.jsonl"
+        shutil.copyfile(case_samples, fresh_samples)
+        fresh_cache = fresh_dir / "fresh_cache"
+        instrument(evaluate_mod, eval_pkg, data_utils, fresh_cache, problems)
+        out_fresh = run_evaluate(evaluate_mod, fresh_samples, "")
+        fresh = summarize(fresh_dir / "samples_eval_results.json", fresh_cache / "synthetic-full.pkl")
+        say("FRESH RESULT+CACHE actual scored task ids: " + ", ".join(fresh["eval_task_ids"]))
+        say("FRESH RESULT+CACHE pass@1: " + str(fresh["pass_at_k"].get("pass@1")))
+        assert first["eval_task_ids"] == ["BigCodeBench/0", "BigCodeBench/1"]
+        assert second["eval_task_ids"] == ["BigCodeBench/0", "BigCodeBench/1"]
+        assert fresh["eval_task_ids"] == [
+            "BigCodeBench/0", "BigCodeBench/1", "BigCodeBench/2"
+        ]
+        assert abs(fresh["pass_at_k"]["pass@1"] - expected_full) < 1e-12
         say()
 
         reported = second["pass_at_k"].get("pass@1")
