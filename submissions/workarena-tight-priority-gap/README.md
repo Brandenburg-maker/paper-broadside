@@ -22,7 +22,7 @@ WorkArena++（arXiv:2407.05291v2）用多步企业工作流评测网页智能体
 
 ## 证据边界
 
-这是固定提交加合成 API 数据的函数级实测，未连 ServiceNow、未跑浏览器或模型。风险 4 只属 uniform_risk 默认值，不在这 8 类中；本稿只用它们能生成的 2/3。只能证明这些任务的 1 小时约束未被执行，不能推算榜单变化。
+替代解释是 24 小时上限本就为 tight priority 设计；但同一输入仅改成 tight 就拒绝，且图 25、协议和文案都要求 1 小时，故难成立。实测是固定提交的函数级、未连服务、浏览器或模型；风险 4 不在默认类，影响幅度未测。
 
 ## 来源定位
 
@@ -51,7 +51,7 @@ https://github.com/ServiceNow/WorkArena/blob/e885130962f61fb64ac305497996a46cfc7
 - 协议：protocols.json 的 “Scheduling Your Change Requests” 第 3 条写明，要求 tight 日程时相邻请求之间不得超过一小时。
 - 判定：manage_change_request_schedule.py 第 183–272 行 ManageChangeRequestScheduleTask.validate。第 195 行：`max_difference = 1 if self.goal_type == "tight" else 24`。第 252 行：`if difference > timedelta(hours=max_difference) or difference < timedelta(0)`。其余检查依次为 199–209 行起止日期存在、211–228 行日程边界、230–243 行时长 ±5%、248–260 行间隔与重叠、262–268 行影响排序，最后 271 行调 super().validate。
 - 调用路径：setup_goal → FilterAndDoTask._get_config 生成子任务（这些子任务的 is_validated 均为 False）→ validate 先做数据库检查 → super().validate。L2 下 CompositionalTask.validate（compositional/base.py 第 217–264 行）会跳过所有非验证子任务直接返回 1；L3 下只再校验最后私有任务的关闭状态，与日程间隔无关。因此这条间隔检查是这些任务对日程的唯一判定。
-- 任务注册：goal_type 传 "tight priority" 的具体任务类共 8 个（名称见 verify_output.txt）；SMALL_TIGHT_SCHEDULING_TASKS 16 项中 4 个，LARGE_TIGHT_SCHEDULING_TASKS 16 项中 4 个；curriculum.py 第 28–29、63–64、137 行把两个桶用于 AGENT_CURRICULUM 与 HUMAN_CURRICULUM；compositional/__init__.py 再派生 L2/L3 版本。AGENT_CURRICULUM 的 planning_and_problem_solving 桶权重为 [9, 3, 6, 1, 1, 1, 1]，这两个 tight 桶各占权重 1。
+- 任务注册：goal_type 传 "tight priority" 的具体任务类共 8 个（名称见 verify_output.txt）；SMALL_TIGHT_SCHEDULING_TASKS 16 项中 4 个（均为 TwoChanges），LARGE_TIGHT_SCHEDULING_TASKS 16 项中 4 个（均为 ThreeChanges）。`curriculum.py` 的 AGENT_CURRICULUM（第 63–64 行）同时纳入两个桶，因此覆盖全部 8 类；HUMAN_CURRICULUM（第 137 行）只纳入 SMALL_TIGHT，因此只覆盖这 4 个 TwoChanges 类。`compositional/__init__.py` 再派生 L2/L3 版本。AGENT_CURRICULUM 的 planning_and_problem_solving 桶权重为 [9, 3, 6, 1, 1, 1, 1]，两个 tight 桶各占权重 1；HUMAN_CURRICULUM 的 planning_and_problem_solving 桶只含 SMALL_TIGHT。
 - 默认风险来源：8 个类的构造器均传 `uniform_risk=False`（AST 核对，见输出）；基类第 91–94 行在该条件下用 `self.random.randint(2, 4, num_change_requests)`。`ServiceNow/BrowserGym@2706238` 的 `task.py:18–20` 设置 `self.random = np.random.RandomState(seed)`；本脚本用 `RandomState(0)` 得两条 `[2,3]`、三条 `[2,3,3]`，并枚举 8 类：两个请求取 4 种风险序列、三个请求取 8 种，共 48 组。`risk=4` 只属于 `uniform_risk=True`，不用于本稿反例。
 
 ### 实测方法
