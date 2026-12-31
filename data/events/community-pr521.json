@@ -1,0 +1,9 @@
+[
+  {
+    "id": "EVT-000245",
+    "caseId": "PIR-2026-000214",
+    "date": "2026-12-31",
+    "description": "追加登记 PR #521（514abadd，EVID-000249）作为同源支持证据。BLEU 单轴定位的 194 个图点中，早期 Java 分母版本吻合 194/194，印刷下标版本仅 82/194；保留表 5 样本和历史评分器待核问题。",
+    "source": "https://github.com/stlin256/paper-broadside/pull/521"
+  }
+]
