@@ -14,7 +14,7 @@ const compact = placement === "header";
     <>
       <img
         class="jumper"
-        src={base + "star-penguin.webp"}
+        src={base + "ui/star-penguin.webp"}
         width="480"
         height="320"
         loading="lazy"
@@ -144,7 +144,9 @@ const compact = placement === "header";
       pending = false;
     }
   }
-  refreshStars();
+  // Keep the build snapshot usable while critical resources load.
+  if (document.readyState === "complete") refreshStars();
+  else window.addEventListener("load", refreshStars, { once: true });
   document.addEventListener("visibilitychange", refreshStars);
 </script>
 <style>

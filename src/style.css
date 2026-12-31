@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("./");
 :root {
   color-scheme: light;
   --paper: #f8f7f4;
@@ -1039,6 +1039,8 @@ header {
 nav .ui-icon {
   width: 1.1em;
   height: 1.1em;
+  background-size: auto 100%;
+  background-repeat: no-repeat;
 }
 @media (max-width: 1080px) {
   nav .ui-icon {
@@ -1110,6 +1112,17 @@ footer.wrap {
   width: 100%;
   height: auto;
   border-radius: 10px;
+}
+/* Reserve a typical row while the browser skips layout below the fold.
+   Once measured, retain the real height for scrolling and back navigation. */
+.taskGrid article, #rows article, article[data-flags], .library-results .row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 230px;
+}
+@media (max-width: 650px) {
+  article[data-flags], .library-results .row {
+    contain-intrinsic-block-size: auto 370px;
+  }
 }
 @media (max-width: 900px) {
   footer.wrap { grid-template-columns: 1fr; gap: 18px; }
