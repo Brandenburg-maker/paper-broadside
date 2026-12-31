@@ -1,6 +1,7 @@
 // Parametric point sculptures. Each point keeps its depth so the surface can
 // turn towards the pointer without resampling or stretching a bitmap.
-import { animateVisible, seconds } from "./particle-motion";
+import { animateVisible, compact, seconds } from "./particle-motion";
+import { modelSpacing } from "./particle-budget";
 import { model } from "./point-models";
 import catalog from "./disciplines.json";
 
@@ -50,9 +51,11 @@ export function projectShape(
   pitch: number,
   emit: (x: number, y: number, radius: number, layer: number, index: number) => void,
   fine = false,
+  density = 1,
 ) {
-  const key = fine ? code + "@2" : code;
-  if (!cache.has(key)) cache.set(key, model(code, fine));
+  const spacing = modelSpacing(fine, compact.matches);
+  const key = code + "@" + spacing;
+  if (!cache.has(key)) cache.set(key, model(code, spacing));
   const points = cache.get(key)!;
   // Keep the face readable even at the extremes of the idle motion.
   const t = seconds;
@@ -63,6 +66,9 @@ export function projectShape(
   const pivot = code === "gauge" ? 0.38 * sin(t) : 0.22 * swing;
   const c = cos(pivot), s = sin(pivot);
   for (let i = 0; i < points.length; i++) {
+    // Thin the moving surface before projecting it. Preserve point identities
+    // so the same dots follow their orbits while moving in either direction.
+    if (density < 1 && (i * 0.569840291) % 1 > density) continue;
     let [x, y, z, part] = points[i];
     if (code === "cs.SD") y *= 0.87 + 0.21 * sin(t * 3.7 - x * 0.047);
     if (part) {
@@ -88,9 +94,10 @@ export function projectShape(
     const px = (x * cy + z * sy) * scale;
     const py = (y * cp - depth * sp) * scale;
     const layer = Math.max(0, Math.min(7, Math.floor(4 + 5 * front)));
+    // Widen sparser dots to retain the silhouette at thumbnail size.
     const r = fine
-      ? Math.min(1.8, (0.0035 + 0.00048 * layer) * Math.max(152, size))
-      : size * (0.009 + layer * 0.0014);
+      ? Math.min(3, (0.0035 + 0.00048 * layer) * Math.max(135, size) * spacing / 1.8)
+      : size * (0.009 + layer * 0.0014) * spacing / 3.6;
     emit(px, py, r, layer, i);
   }
 }
@@ -112,6 +119,9 @@ function drawShape(ctx: CanvasRenderingContext2D, code: string, size: number, ya
 
 export function fieldIcon(button: HTMLButtonElement, code: string, caption: string, still: MediaQueryList) {
   const canvas = button.querySelector("canvas")!;
+  const scale = compact.matches ? 0.5 : 0.75;
+  canvas.width *= scale;
+  canvas.height *= scale;
   const ctx = canvas.getContext("2d")!;
   const [name, light, dark] = subjects[code] ?? [code, "#696961", "#c8c6bc"];
   button.querySelector("strong")!.textContent = name;
@@ -121,12 +131,11 @@ export function fieldIcon(button: HTMLButtonElement, code: string, caption: stri
     dx = 0,
     dy = 0;
   function draw() {
-    if (button.closest("[data-covered], [data-flying]")) return;
     button.style.setProperty("--tone", document.documentElement.dataset.theme === "dark" ? dark : light);
     yaw += (dx - yaw) * 0.25;
     pitch += (dy - pitch) * 0.25;
-    ctx.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2);
-    ctx.clearRect(-canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
+    ctx.clearRect(-280, -188, 560, 376);
     drawShape(ctx, code, 142, yaw, pitch);
   }
   button.onpointermove = (e) => {
@@ -139,6 +148,8 @@ export function fieldIcon(button: HTMLButtonElement, code: string, caption: stri
     dx = dy = 0;
   };
   draw();
-  const dispose = animateVisible(canvas, draw);
+  const dispose = animateVisible(canvas, () => {
+    if (!button.closest("[data-covered], [data-flying]")) draw();
+  });
   return Object.assign(draw, { dispose, pose: () => ({ yaw, pitch }) });
 }

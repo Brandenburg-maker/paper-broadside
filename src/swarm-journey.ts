@@ -1,8 +1,10 @@
 import type { JourneyView } from "./swarm-location";
+import type { LoadText } from "./swarm-index";
 import { filters, revealResults } from "./swarm-filters";
 import { listResistance } from "./swarm-scroll.mjs";
 import { projectShape, subjects, subfields } from "./field-shapes";
-import { animateVisible, reduced, seconds } from "./particle-motion";
+import { animateVisible, compact, reduced, seconds } from "./particle-motion";
+import { canvasRatio } from "./particle-budget";
 import { bound, breakdown, ease, isDiscipline, mix, positions, type Point } from "./journey-layout";
 import { issueStyle, type Group, type Item } from "./swarm-layout";
 
@@ -18,6 +20,7 @@ const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey
 
 export function createJourney(
   container: HTMLElement,
+  loadText: LoadText,
   onStep: (key: string, step: number, recordId?: string, within?: string) => boolean,
   previousStep: () => number,
   onLeave: () => void,
@@ -68,7 +71,7 @@ export function createJourney(
   let groupItems: Item[] = [];
   let atlasLabel = "";
   let within = "";
-  const filter = filters(form, (query, animate) => {
+  const filter = filters(form, loadText, (query, animate) => {
     if (within === query) return;
     cancelPull();
     searchList(query);
@@ -91,6 +94,7 @@ export function createJourney(
   let labels: HTMLElement[] = [],
     cards: HTMLElement[] = [],
     rows: HTMLAnchorElement[] = [];
+  let mounted = 0;
   let selectedRow: HTMLAnchorElement | undefined;
   let focusedTopic = -1;
   let currentCard = -1,
@@ -102,6 +106,7 @@ export function createJourney(
     rowCenters: Point[] = [];
   let w = 0,
     h = 0,
+    height = 0,
     cy = 0,
     ratio = 1,
     mobile = false,
@@ -158,7 +163,7 @@ export function createJourney(
     rows.forEach((row) => {
       const url = urls.get(row.dataset.id!);
       row.hidden = !url;
-      if (url) row.href = url;
+      if (url && row.getAttribute("href") !== url) row.href = url;
     });
     empty.hidden = !!matches.length;
   }
@@ -172,6 +177,7 @@ export function createJourney(
 
   function positionList(row?: HTMLAnchorElement) {
     markRow(row);
+    if (row) mountResults(rows.length);
     // Position the native list before it fades in. Its height includes the space
     // vacated by the controls, and the browser clamps the first and last rows.
     records.scrollTop = row ? row.offsetTop + (row.offsetHeight - records.clientHeight) / 2 : 0;
@@ -298,23 +304,40 @@ export function createJourney(
     });
     colorize();
     topics.replaceChildren(...labels);
-    headlines.replaceChildren(...cards);
+    mounted = 0;
+    headlines.replaceChildren();
     // Move the live site footer into the native scroller. Restore it on exit.
     footer.inert = false;
-    records.replaceChildren(empty, ...rows, footer);
+    records.replaceChildren(empty, footer);
   }
 
-  function measure() {
+  // Spread text layout over the pause after the flight. Complete it synchronously
+  // for deep links, reduced motion and jumps straight to a selected row.
+  function mountResults(count: number) {
+    if (mounted === rows.length) return;
+    const end = Math.min(rows.length, mounted + count);
+    headlines.append(...cards.slice(mounted, end));
+    footer.before(...rows.slice(mounted, end));
+    mounted = end;
+    if (mounted === rows.length) measureRows();
+  }
+
+  function measure(force = false) {
     if (root.hidden) return;
-    w = stage.clientWidth;
-    h = stage.clientHeight - foot.offsetHeight;
+    const width = stage.clientWidth, nextHeight = root.clientHeight;
+    const nextH = stage.clientHeight - foot.offsetHeight;
+    const nextRatio = canvasRatio(width, nextHeight, devicePixelRatio, compact.matches);
+    if (!force && w === width && height === nextHeight && h === nextH && ratio === nextRatio) return;
+    w = width;
+    height = nextHeight;
+    h = nextH;
     cy = stage.offsetTop + h / 2;
     mobile = w < 620;
     topicScale = mobile ? 0.79 : 1;
     titleScale = mobile ? 0.94 : 1;
-    ratio = Math.min(2, devicePixelRatio);
+    ratio = nextRatio;
     canvas.width = Math.round(w * ratio);
-    canvas.height = Math.round(root.clientHeight * ratio);
+    canvas.height = Math.round(height * ratio);
     cluster = positions(labels.length, w, h, true);
     arrangeTitles();
     // A resize can move the selected item to a completely different grid row.
@@ -329,6 +352,7 @@ export function createJourney(
   }
 
   function measureRows() {
+    if (mounted !== rows.length) return;
     rowCenters = rows.map((row) => ({
       x: row.offsetLeft + row.offsetWidth / 2,
       y: records.offsetTop + row.offsetTop + row.offsetHeight / 2,
@@ -371,8 +395,10 @@ export function createJourney(
     el.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${scale})`;
   }
 
+  let hasParticles = false;
   function paint() {
     const p = progress;
+    if (p >= 0.5) mountResults(rows.length);
     if (resetList && p <= 0.79) {
       resetList = false;
       searchList("", true);
@@ -390,7 +416,6 @@ export function createJourney(
     if (hideCue === 1 && foot.contains(document.activeElement)) stage.focus({ preventScroll: true });
     top.style.transform = `translateY(${(reveal - 1) * 12}px)`;
     foot.style.transform = `translateY(${(1 - reveal) * 14}px) translateY(${hideCue * 100}%)`;
-    container.toggleAttribute("data-covered", entrance === 1);
     updateStep();
     const segment = p < stops[1] ? 0 : p < stops[2] ? 1 : 2;
     rail.style.setProperty(
@@ -439,7 +464,7 @@ export function createJourney(
         );
       });
     if (titleOpacity) {
-      const scrollY = records.scrollTop;
+      const scrollY = align ? records.scrollTop : 0;
       cards.forEach((el, i) => {
         const x = w / 2 + wall[i].x * wallZoom + dx;
         const y = h / 2 + wall[i].y * wallZoom + dy;
@@ -461,9 +486,12 @@ export function createJourney(
         row.style.transform = active || selectedRow ? "" : `translateY(${(32 + Math.min(i, 8) * 11) * slide}px)`;
       });
 
-    ctx.resetTransform();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (p >= 0.69) return;
+    if (hasParticles) {
+      ctx.resetTransform();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    hasParticles = p < 0.671;
+    if (!hasParticles) return;
     ctx.save();
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     if (entrance === 1) {
@@ -473,9 +501,34 @@ export function createJourney(
     }
     ctx.translate(mix(origin.x, w / 2, flight), mix(origin.y, cy, flight));
     const size = mix(origin.size, Math.min(w * 0.305, h * 0.375), flight) * (1 + 1.06 * ease(0, 0.245, p));
+    if (p < 0.635) paintParticles(size, flight, zoom, wallZoom, dissolve, dx, dy);
+    if (p > 0.505) {
+      ctx.globalAlpha = ease(0.505, 0.56, p) * (1 - ease(0.594, 0.671, p)) * 0.85;
+      wall.forEach(({ x, y }, i) => {
+        ctx.save();
+        ctx.fillStyle = accents[cardGroups[i]];
+        ctx.translate(x * wallZoom + dx, y * wallZoom + dy);
+        ctx.scale(wallZoom, wallZoom);
+        for (let line = 0; line < 4; line++) {
+          const width = line === 0 ? 80 : line === 3 ? 90 + ((i * 33) % 90) : 185;
+          for (let u = 0; u < width; u += 56) {
+            ctx.fillRect(u - 93, -37 + line * 23, Math.min(49, width - u), 3.1);
+          }
+        }
+        ctx.restore();
+      });
+    }
+    ctx.restore();
+  }
+
+  function paintParticles(size: number, flight: number, zoom: number,
+    wallZoom: number, dissolve: number, dx: number, dy: number) {
+    const p = progress;
     const split = ease(0.14, 0.32, p);
     const paths = Array.from({ length: split ? 8 * parts.length : 8 }, () => new Path2D());
     const time = seconds;
+    const density = mix(0.42, 1, flight) * (1 - 0.55 * ease(0.1, 0.32, p));
+    const radiusScale = mix(0.7, 1, flight);
     // Keep each point attached to its original surface until its own
     // release time. Then gather into orbits, then into lines of microtype.
     projectShape(
@@ -484,12 +537,7 @@ export function createJourney(
       mix(origin.yaw, yaw, flight),
       mix(origin.pitch, pitch, flight),
       (x, y, r, l, i) => {
-        // The sculpted surface is sampled at 4x density. Thin it back to
-        // a sparse orbit as it disperses, keeping the same point identities.
-        const sample = (i * 0.569840291) % 1;
-        const density = (0.25 + 0.75 * flight) * (1 - 0.75 * ease(0.1, 0.32, p));
-        if (sample > density) return;
-        r *= (0.77 + 0.36 * ((i * 0.44573) % 1)) * mix(0.6, 1, flight);
+        r *= (0.77 + 0.36 * ((i * 0.44573) % 1)) * radiusScale;
         if (p > 0.075) {
           const seed = (i * 0.373027692) % 1;
           const release = ease(0.075 + 0.081 * seed, 0.31 + 0.062 * seed, p);
@@ -530,6 +578,7 @@ export function createJourney(
         path.arc(x, y, r, 0, Math.PI * 2);
       },
       true,
+      density,
     );
     ctx.fillStyle = tone;
     paths.forEach((path, i) => {
@@ -540,23 +589,6 @@ export function createJourney(
       ctx.globalAlpha = (0.2 + 0.11 * (i % 8)) * (1 - ease(0.535, 0.635, p));
       ctx.fill(path);
     });
-    if (p > 0.505 && p < 0.671) {
-      ctx.globalAlpha = ease(0.505, 0.56, p) * (1 - ease(0.594, 0.671, p)) * 0.85;
-      wall.forEach(({ x, y }, i) => {
-        ctx.save();
-        ctx.fillStyle = accents[cardGroups[i]];
-        ctx.translate(x * wallZoom + dx, y * wallZoom + dy);
-        ctx.scale(wallZoom, wallZoom);
-        for (let line = 0; line < 4; line++) {
-          const width = line === 0 ? 80 : line === 3 ? 90 + ((i * 33) % 90) : 185;
-          for (let u = 0; u < width; u += 56) {
-            ctx.fillRect(u - 93, -37 + line * 23, Math.min(49, width - u), 3.1);
-          }
-        }
-        ctx.restore();
-      });
-    }
-    ctx.restore();
   }
 
   function request() {
@@ -583,9 +615,11 @@ export function createJourney(
     panY = approach(panY, goalY, 0.2, 85);
     if (closing && entrance === 0) return finish();
     paint();
+    if (!closing && entrance === 1) mountResults(5);
     if (
       closing ||
       entrance < 1 ||
+      mounted < rows.length ||
       progress !== target ||
       panX !== goalX ||
       panY !== goalY ||
@@ -914,9 +948,9 @@ export function createJourney(
     colorize();
     request();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  new ResizeObserver(measure).observe(stage);
+  new ResizeObserver(() => measure()).observe(stage);
   animateVisible(canvas, () => {
-    if (!root.hidden && !raf && progress < 0.69) paint();
+    if (!root.hidden && !raf && progress < 0.671) paint();
   });
 
   function enter(group: Group, from: Origin, view?: JourneyView) {
@@ -926,8 +960,9 @@ export function createJourney(
     focusedTopic = -1;
     zoomUntil = 0;
     retreat = 0;
-    root.hidden = false;
-    origin = { ...from, y: from.y - root.getBoundingClientRect().top };
+    // Freeze the atlas as soon as the transition starts, including the
+    // return flight. The last painted thumbnails stay visible behind it.
+    container.setAttribute("data-covered", "");
     entrance = reduced.matches || view ? 1 : 0;
     step = -1;
     resetList = false;
@@ -935,12 +970,15 @@ export function createJourney(
     if (view) progress = target = stops[view.step];
     build(group);
     searchList(view?.step === 3 ? view.within ?? "" : "", true);
-    positionList(rows.find((row) => !row.hidden && row.dataset.id === view?.recordId));
     for (const node of overview) node.inert = true;
     if (from.source instanceof HTMLCanvasElement) from.source.style.visibility = "hidden";
+    // Discard the previous group's DOM while hidden, before measuring the new one.
+    root.hidden = false;
+    origin = { ...from, y: from.y - root.getBoundingClientRect().top };
+    positionList(rows.find((row) => !row.hidden && row.dataset.id === view?.recordId));
     stage.focus({ preventScroll: true });
     lastTime = performance.now();
-    measure();
+    measure(true);
     request();
     scheduleIdleAdvance(view);
   }

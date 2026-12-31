@@ -33,9 +33,8 @@ function box(x: number, y: number, w: number, h: number, r: number): XY[] {
   ];
 }
 
-export function model(code: string, fine: boolean) {
+export function model(code: string, spacing: number) {
   const points: Point[] = [];
-  const spacing = fine ? 1.8 : 3.6;
   let part = 0;
   // Space the samples by distance, including across short curve segments.
   function tube(path: XY[], radius = 5, z = 0) {

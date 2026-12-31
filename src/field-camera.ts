@@ -28,9 +28,11 @@ export function fieldCamera(gallery: HTMLElement, reset: HTMLElement) {
   }
 
   function apply() {
-    x = bound(x, 0, gallery.clientWidth * (1 - zoom));
-    y = bound(y, 0, gallery.clientHeight - content.scrollHeight * zoom);
     if (zoom === 1) x = y = 0;
+    else {
+      x = bound(x, 0, gallery.clientWidth * (1 - zoom));
+      y = bound(y, 0, gallery.clientHeight - content.scrollHeight * zoom);
+    }
     content.style.transform = zoom === 1 ? "" : `translate(${x}px,${y}px) scale(${zoom})`;
     gallery.toggleAttribute("data-zoom", zoom > 1);
     const style = content.style;

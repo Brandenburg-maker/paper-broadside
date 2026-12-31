@@ -9,7 +9,7 @@ export function routes(library: boolean) {
     const [path, search] = location.hash.split("?");
     const [root, mode, part, view] = path.split("/");
     const fallback = library
-      ? { mode: "fields", key: "", step: 0, query: location.search.slice(1), within: "" }
+      ? { mode: root === "#case-rows" ? "list" : "fields", key: "", step: 0, query: location.search.slice(1), within: "" }
       : undefined;
     if (root !== "#swarm" || !["fields", "arxiv", "cases", ...(library ? ["list"] : [])].includes(mode))
       return fallback;

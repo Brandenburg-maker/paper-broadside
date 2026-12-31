@@ -12,16 +12,16 @@ function collectText(value, terms) {
     for (const child of Object.values(value)) collectText(child, terms);
 }
 
-// The registry embeds this index in its existing rows. The home overlay
-// loads exactly the same records on demand, without embedding them twice.
-export function swarmItem(c, url) {
+// The atlas only needs metadata. Full-text queries share the complete
+// swarm.json index instead of embedding all evidence in the page as well.
+export function swarmItem(c, url, fullText = true) {
   const meta = metadata(c);
   const field = catalog.fields[meta.field];
   const ids = new Set(searchIds(c).split(" "));
   if (meta.arxiv) ids.add(meta.arxiv);
   const fields = facets.map(([, value]) => value(c));
   const terms = new Set();
-  collectText([c, fields, field?.name, field?.subfields[meta.subfield], meta.subject], terms);
+  if (fullText) collectText([c, fields, field?.name, field?.subfields[meta.subfield], meta.subject], terms);
   return {
     url,
     id: c.id,
@@ -32,7 +32,7 @@ export function swarmItem(c, url) {
     ...meta,
     ids: [...ids].join(" "),
     fields,
-    text: [...terms].join(" "),
+    ...(fullText && { text: [...terms].join(" ") }),
   };
 }
 
