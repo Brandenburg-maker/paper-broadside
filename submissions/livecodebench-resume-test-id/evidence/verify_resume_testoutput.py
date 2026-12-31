@@ -51,7 +51,7 @@ def main() -> int:
     print("[version]")
     print("python:", platform.python_version())
     print("platform:", platform.platform())
-    print("repo:", parsed.repo.as_posix())
+    print("repo: <repo> (path supplied with --repo; local paths normalized in this log)")
     print("commit:", head)
     print("expected_commit:", EXPECTED_COMMIT)
     print("worktree_clean:", dirty == "")
@@ -193,6 +193,14 @@ def main() -> int:
             "pred_list": [f"assert f() == {tid}"],
         }
 
+    def empty_old_row(qid: str, tid: int):
+        return {
+            "question_id": qid,
+            "test_id": tid,
+            "output_list": [],
+            "pred_list": [],
+        }
+
     # ---- Normal control: unique question_id per row. ----
     control_rows = [Row("q1", 0), Row("q2", 0), Row("q3", 0), Row("q4", 0)]
     control = run_resume(control_rows, [old_row("q1", 0)])
@@ -232,6 +240,28 @@ def main() -> int:
     try:
         test_output_metrics(case_samples, case_gens, k_list=[1])
         raise AssertionError("expected IndexError from test_output_metrics")
+    except IndexError as exc:
+        print("real test_output_metrics raised:", type(exc).__name__, str(exc))
+
+    # Minimal partial-result input directly matched to the empty-output filter:
+    # q1/0 is nonempty, q1/1 is explicitly present but empty.  Lines 44-48
+    # drop the empty row, while the surviving q1/0 still blocks q1/1 by id.
+    partial_old = [old_row("q1", 0), empty_old_row("q1", 1)]
+    partial = run_resume(case_rows, partial_old)
+    print("\n[case B: stored q1/0 nonempty plus stored q1/1 with empty output_list]")
+    print("stored before filter:", [(r["question_id"], r["test_id"], len(r["output_list"])) for r in partial_old])
+    print("expected_remaining:", expected_remaining)
+    print("actual_remaining:  ", partial["remaining"])
+    print("saved_rows:        ", partial["saved"])
+    print("benchmark_len:", partial["benchmark_len"], "generations_len:", partial["generations_len"])
+    assert partial["remaining"] == [("q2", 0), ("q2", 1)]
+    assert partial["saved"] == [("q1", 0), ("q2", 0), ("q2", 1)]
+    assert partial["benchmark_len"] == 4 and partial["generations_len"] == 3
+    partial_samples = [{"output": "0"} for _ in range(partial["benchmark_len"])]
+    partial_gens = [["0"] for _ in range(partial["generations_len"])]
+    try:
+        test_output_metrics(partial_samples, partial_gens, k_list=[1])
+        raise AssertionError("expected IndexError from partial-result test")
     except IndexError as exc:
         print("real test_output_metrics raised:", type(exc).__name__, str(exc))
 

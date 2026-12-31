@@ -10,13 +10,13 @@ LiveCodeBench 测试输出预测集有 442 条用例，仅来自 185 道 LeetCod
 README 称可用 --continue_existing 或 --continue_existing_with_eval 复用旧计算；论文第 2 节说每个问题提供一组固定测试输入，模型逐个预测对应输出。runner 按 (question_id, test_id) 排序测试输出预测样本。因此续跑应只跳过已完成的用例，其余仍会生成。
 
 ## 动手核对
-运行 evidence/verify_resume_testoutput.py --repo /path/to/LiveCodeBench。脚本调用真实 main()，输入 4 条用例（q1/0、q1/1、q2/0、q2/1），旧结果只有 q1/0。先跑对照：4 条问题号各不相同，应剩 3 条；再跑反例：q1 有两条用例，应同样剩 3 条；核对剩余列表与保存行数。
+运行 evidence/verify_resume_testoutput.py --repo /path/to/LiveCodeBench。输入 4 条用例（q1/0、q1/1、q2/0、q2/1），旧结果含非空 q1/0 与空 output_list 的 q1/1。对照中 4 条问题号各不相同；反例中旧题号仍含 q1，但 q1/1 尚未生成。核对剩余列表、保存行数及评测报错。
 
 ## 核对结果
 对照：4 条唯一问题号，续跑 3 条，保存 4 条，真实评测 pass@1=1.0。反例：预期续跑 q1/1、q2/0、q2/1 共 3 条，实际只跑 q2/0、q2/1，q1/1 被跳过，保存 3 条；main() 给出样本 4 条、生成 3 组，真实 test_output_metrics 报 IndexError。
 
 ## 证据边界
-只在 Python 3.11.9 上实测 4 条合成数据；缺失依赖用空壳导入，runner 与 get_metrics 用假记录器，真实 test_output_metrics 单独复核。未下载真实 442 条逐条运行，未连模型；代码执行场景同用 question_id 判重，仅静态推断。不影响单次完整评测。
+只在 Python 3.11.9 上实测 4 条合成数据；缺失依赖用空壳，runner 与 get_metrics 用假记录器，真实 test_output_metrics 单独复核。不推断这类旧文件如何产生，只证明过滤会跳过未完成的同题用例；代码执行场景仅静态推断。不影响单次完整评测。
 
 ## 来源定位
 https://github.com/LiveCodeBench/LiveCodeBench/tree/28fef95ea8c9f7a547c8329f2cd3d32b92c1fa24 lcb_runner/runner/main.py:44-59；README.md:102,112-118；lcb_runner/runner/scenario_router.py:62-65；lcb_runner/evaluation/compute_test_output_prediction_metrics.py:83-94；论文 https://arxiv.org/html/2403.07974v2 第 2 节、第 3.3 节；数据卡 https://huggingface.co/datasets/livecodebench/test_generation。
@@ -45,7 +45,7 @@ https://github.com/LiveCodeBench/LiveCodeBench/tree/28fef95ea8c9f7a547c8329f2cd3
 2. `main.py:49-51`：只收集旧结果的 `question_id` 到 `old_save_results_question_ids`。
 3. `main.py:52-56`：`remaining_benchmark` 只保留 `question_id` 不在该集合中的样本。这里没有检查 `test_id`（测试输出预测）或 `id`（代码执行）。
 4. `main.py:64-68`：runner 只为 `remaining_benchmark` 生成；`main.py:74-89` 把旧结果与新结果合并排序后写出。
-5. `main.py:135-136` 与 `scenario_router.py:188-204`：评测样本来自完整 `benchmark`（始终是全部行），生成结果来自合并后的 `combined_results`（被跳过的行没有生成）。
+5. 普通 `--continue_existing` 的评测在 `main.py:159-160` 调用 `get_metrics`，传入完整 `benchmark`（始终是全部行）与续跑后合并的 `combined_results`（被跳过的行没有生成）；`scenario_router.py:188-204` 再进入对应指标。第 135–136 行属于 `continue_existing_with_eval` 且已有旧评测的另一分支。
 6. `lcb_runner/evaluation/compute_test_output_prediction_metrics.py:83-94`：`for idx in range(num_samples)` 用同一个 `idx` 取 `samples[idx]` 和 `generations[idx]`；生成组数不足即 `IndexError`。
 
 ### 实测输入与输出
@@ -58,6 +58,7 @@ https://github.com/LiveCodeBench/LiveCodeBench/tree/28fef95ea8c9f7a547c8329f2cd3
 - 最小反例输入：benchmark 为 `q1/0、q1/1、q2/0、q2/1`；旧结果仍只有 1 条 `q1/0`。
 - 最小反例实测：预期剩余 `[(q1,1),(q2,0),(q2,1)]`；实际剩余 `[(q2,0),(q2,1)]`；被跳过的未完成用例是 `(q1,1)`；保存行只有 `[(q1,0),(q2,0),(q2,1)]`（3 条）；交给 `get_metrics` 的样本数 4、生成组数 3。
 - 把上述 4 条样本、3 组生成交给真实的 `test_output_metrics`，复现 `IndexError: list index out of range`。
+- 对照反例 B（与第 44–48 行过滤直接对应）：旧结果同时含非空 `q1/0` 与 `output_list=[]` 的 `q1/1`。真实 `main()` 先丢弃空行 `q1/1`，但因 `q1/0` 仍在，旧题号集合仍含 `q1`；随后按题号过滤又跳过 `q1/1`。实际剩余仍是 `[(q2,0),(q2,1)]`，保存仍是 `[(q1,0),(q2,0),(q2,1)]`，样本 4 条与生成 3 组交给真实 `test_output_metrics` 再次报 `IndexError`。这直接验证“部分旧结果会触发”，不依赖对文件产生方式的猜测。
 
 ### 实测与静态推断
 
@@ -67,10 +68,10 @@ https://github.com/LiveCodeBench/LiveCodeBench/tree/28fef95ea8c9f7a547c8329f2cd3
 
 ### 反证与替代解释
 
-- 若旧结果中的每一行都已覆盖同题全部用例，按 `question_id` 过滤不会漏行；但脚本反例恰好是“同一题只完成部分用例”的续跑状态（例如生成过程中断后重跑），这正是 `--continue_existing` 的预期使用场景之一。
+- 若旧结果中的每一行都已覆盖同题全部用例，按 `question_id` 过滤不会漏行；脚本反例 B 则给出一个合法的部分旧状态：`q1/0` 非空、`q1/1` 的 `output_list` 为空。第 44–48 行明确会先丢弃空输出行，却随后用剩下的题号跳过同题其他用例；因此代码路径接受这类输入，但本稿不主张它一定来自执行中断。
 - 控制组表明，当 `question_id` 唯一时续跑逻辑工作正常，缺陷并非由合成行构造或工具链占位造成。
 - 数据卡称 442 个实例来自 185 道题，说明 `question_id` 在真实数据中重复；论文第 2 节也说明每个问题有一组固定测试输入。
-- 最强替代解释：如果测试输出预测的旧结果总能保证按题完整写入，或者官方从未在部分完成状态下续跑，则实际运行不会触发。这个前提与“按行逐个生成并写结果”的代码路径不一致：`main.py:74-89` 每完成一个 prompt 后就保存一次，之后才进入下一个 prompt；中断后可留下同题的部分 `test_id`。本次没有官方运行日志来证明曾发生过这种中断续跑。
+- 最强替代解释：如果测试输出预测的旧结果总能保证按题完整写入，或者官方从未在部分完成状态下续跑，则实际运行不会触发。我们只验证旧文件为部分状态时会发生什么，不推断中断或写盘时机；`main.py:64-89` 是先取回整批 `results`，再合并旧结果并一次写出 JSON，并没有逐题写盘路径。旧文件从何而来、是否来自官方运行，本稿未确认，也没有官方续跑日志。
 
 ### 查重与覆盖
 
@@ -82,7 +83,7 @@ https://github.com/LiveCodeBench/LiveCodeBench/tree/28fef95ea8c9f7a547c8329f2cd3
 
 ### 影响边界与未做项
 
-- 影响范围：仅 `--continue_existing`（以及经同一段过滤代码进入的 `--continue_existing_with_eval`）在测试输出预测（以及静态推断的代码执行）场景下、旧结果按题部分完成时触发。它会影响续跑生成集合与最终评测的样本/生成对齐；不会改变一次完整、无旧结果的评测，也不改变 pass@k 的计算公式。
+- 影响范围：仅 `--continue_existing`（以及经同一段过滤代码进入的 `--continue_existing_with_eval`）在测试输出预测（以及静态推断的代码执行）场景下、旧结果按题部分完成时触发。它会跳过未完成的同题用例，并使后续评测的样本/生成数量不对齐；不会改变一次完整、无旧结果的评测，也不改变 pass@k 的计算公式。
 - 未确认：真实 442 条中究竟有多少道题有多个 `test_id`、官方是否曾用续跑产出过已发布分数；这些需要真实数据和运行记录，本次未做。
 - 操作者已于 2026-12-31 审阅完整稿、附件与互动记录后明确同意公开并提交 Draft PR；调查阶段未提交上游 issue，未修改任何上游内容。
 
