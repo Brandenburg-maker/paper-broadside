@@ -12,12 +12,12 @@ What it does
    that source. Only its external dependencies are replaced by stubs:
    ``table_api_call`` returns synthetic rows, and the final compositional
    parent check returns success so that the spacing logic is isolated.
-3. Runs a normal-control / minimal-counterexample matrix and prints the actual
-   reward returned by the real validator.
+3. Runs a normal-control / minimal-counterexample matrix with only risks that
+   the default generator can produce (2 or 3), then exhaustively enumerates
+   all 48 class/risk-sequence combinations across the eight task classes.
 
-Run (Python 3.11, git 2.55; nothing else is needed):
-    python verify_tight_priority_schedule.py --repo <path-to-WorkArena>
-Default --repo is the local clone path used for this investigation.
+Run (Python 3.10+, NumPy, Git):
+    python verify_tight_priority_schedule.py --repo <path-to-WorkArena> --out verify_output.txt
 
 Exit status: 0 if the documented discrepancy is reproduced, 2 otherwise.
 """
@@ -28,6 +28,7 @@ import ast
 import contextlib
 import hashlib
 import io
+import itertools
 import json
 import re
 import subprocess
@@ -35,7 +36,10 @@ import sys
 import types
 from datetime import datetime, timedelta
 
+import numpy as np
+
 COMMIT = "e885130962f61fb64ac305497996a46cfc7d18f0"
+HISTORICAL_COMMIT = "d79032d28fa843e4a71c40c7f5fdebfe54a67d32"
 SCHEDULE_PATH = "src/browsergym/workarena/tasks/compositional/manage_change_request_schedule.py"
 FORM_PATH = "src/browsergym/workarena/tasks/form.py"
 PROTOCOL_PATH = "src/browsergym/workarena/data_files/setup_files/knowledge/protocols.json"
@@ -280,6 +284,12 @@ def static_checks(schedule_src: str, form_src: str, protocol_raw: bytes, curricu
                         if node.name not in tight_priority_classes:
                             tight_priority_classes.append(node.name)
     findings["tight_priority_classes"] = tight_priority_classes
+    uniform_risk_by_class = {}
+    for node in schedule_tree.body:
+        if isinstance(node, ast.ClassDef) and node.name in tight_priority_classes:
+            segment = ast.get_source_segment(schedule_src, node) or ""
+            uniform_risk_by_class[node.name] = "uniform_risk=False" in segment
+    findings["tight_priority_uniform_risk_by_class"] = uniform_risk_by_class
 
     lists = {}
     for node in schedule_tree.body:
@@ -313,7 +323,7 @@ def _main_body(args):
     form_src = blobs["form"].decode("utf-8")
     curriculum_src = blobs["curriculum"].decode("utf-8")
 
-    print("Repository:", args.repo)
+    print("Repository: <repo> (path supplied with --repo; local paths normalized in this log)")
     print("Fixed commit:", COMMIT)
     print("Source read from git objects (git show <commit>:<path>):")
     for label, path in (
@@ -323,6 +333,19 @@ def _main_body(args):
         ("curriculum", CURRICULUM_PATH),
     ):
         print("  %-10s sha256=%s  %s" % (label, sha256(blobs[label]), path))
+    try:
+        historical = subprocess.run(
+            ["git", "-C", args.repo, "show", f"{HISTORICAL_COMMIT}:{SCHEDULE_PATH}"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+        ).stdout.decode("utf-8")
+        hist_line = next(
+            line.strip() for line in historical.splitlines()
+            if "max_difference = 1 if self.goal_type" in line
+        )
+        print("Historical public commit %s: %s" % (HISTORICAL_COMMIT[:7], hist_line))
+    except (subprocess.CalledProcessError, StopIteration):
+        print("Historical commit %s is not present in this clone; historical check skipped."
+              % HISTORICAL_COMMIT[:7])
 
     checks = static_checks(schedule_src, form_src, blobs["protocols"], curriculum_src)
     max_line, max_text = checks["schedule_max_difference_line"]
@@ -339,7 +362,9 @@ def _main_body(args):
     tp_classes = checks["tight_priority_classes"]
     print("  tight-priority task classes: %d" % len(tp_classes))
     for name in tp_classes:
-        print("    - %s" % name)
+        print("    - %s  uniform_risk=False: %s"
+              % (name, checks["tight_priority_uniform_risk_by_class"].get(name)))
+    assert all(checks["tight_priority_uniform_risk_by_class"].values())
     for list_name in ("SMALL_TIGHT_SCHEDULING_TASKS", "LARGE_TIGHT_SCHEDULING_TASKS"):
         members = checks["schedule_lists"].get(list_name, [])
         tp_in_list = [m for m in members if m in tp_classes]
@@ -350,36 +375,50 @@ def _main_body(args):
     table_stub = TableStub()
     namespace = load_upstream_module(schedule_src, table_stub)
     risk_to_duration = namespace["ManageChangeRequestScheduleTask"].risk_to_duration
+    seed0_two = [int(x) for x in np.random.RandomState(0).randint(2, 4, 2)]
+    seed0_three = [int(x) for x in np.random.RandomState(0).randint(2, 4, 3)]
+    print("  default risk generation: RandomState(0).randint(2,4,2) -> %s; three -> %s"
+          % (seed0_two, seed0_three))
+    print("  durations for seed0 two requests: %s days" %
+          [risk_to_duration[r] for r in seed0_two])
+    assert seed0_two == [2, 3] and seed0_three == [2, 3, 3]
 
     h = lambda minutes, seconds=0: timedelta(minutes=minutes, seconds=seconds)
     base = datetime(2030, 1, 2, 9, 0, 0)
 
+    # Risks below are default-generator values (2 or 3), not the uniform-risk 4.
     # (id, goal_type, gaps (gap before request i), risks, impacts, expected per goal)
     cases = [
-        ("A1", "tight", [None, h(30)], [4, 4], [2, 2], True,
+        ("A1", "tight", [None, h(30)], seed0_two, [2, 2], True,
          "tight, 30 min gap -> within 1 h, should pass"),
-        ("A2", "tight", [None, h(60)], [4, 4], [2, 2], True,
+        ("A2", "tight", [None, h(60)], seed0_two, [2, 2], True,
          "tight, exactly 60 min -> allowed by 'no more than one hour'"),
-        ("A3", "tight", [None, h(60, 1)], [4, 4], [2, 2], False,
+        ("A3", "tight", [None, h(60, 1)], seed0_two, [2, 2], False,
          "tight, 60 min 1 s -> over 1 h, should fail"),
-        ("A4", "tight", [None, h(120)], [4, 4], [2, 2], False,
+        ("A4", "tight", [None, h(120)], seed0_two, [2, 2], False,
          "tight, 2 h -> over 1 h, should fail"),
-        ("B1", "priority", [None, h(24 * 60)], [4, 4], [2, 2], True,
+        ("B1", "priority", [None, h(24 * 60)], seed0_two, [2, 2], True,
          "priority, exactly 24 h -> allowed by 'no more than one day'"),
-        ("B2", "priority", [None, h(24 * 60, 1)], [4, 4], [2, 2], False,
+        ("B2", "priority", [None, h(24 * 60, 1)], seed0_two, [2, 2], False,
          "priority, 24 h 1 s -> over 1 day, should fail"),
-        ("C1", "tight priority", [None, h(30)], [4, 4], [2, 2], True,
+        ("C1", "tight priority", [None, h(30)], seed0_two, [2, 2], True,
          "tight priority, 30 min gap -> within 1 h, should pass"),
-        ("C2", "tight priority", [None, h(60)], [4, 4], [2, 2], True,
+        ("C2", "tight priority", [None, h(60)], seed0_two, [2, 2], True,
          "tight priority, exactly 60 min -> allowed by goal"),
-        ("C3", "tight priority", [None, h(120)], [4, 4], [2, 2], False,
-         "MINIMAL COUNTEREXAMPLE: 2 h gap, goal says <= 1 h"),
-        ("C4", "tight priority", [None, h(24 * 60)], [4, 4], [2, 2], False,
+        ("C3", "tight priority", [None, h(60, 1)], seed0_two, [2, 2], False,
+         "MINIMAL COUNTEREXAMPLE: seed0 risks [2,3], 1 h 1 s gap, goal says <= 1 h"),
+        ("C4", "tight priority", [None, h(120)], seed0_two, [2, 2], False,
+         "tight priority, default risks, 2 h gap, goal says <= 1 h"),
+        ("C5", "tight priority", [None, h(24 * 60)], seed0_two, [2, 2], False,
          "tight priority, 24 h gap, goal says <= 1 h"),
-        ("C5", "tight priority", [None, h(24 * 60, 1)], [4, 4], [2, 2], False,
+        ("C6", "tight priority", [None, h(24 * 60, 1)], seed0_two, [2, 2], False,
          "tight priority, 24 h 1 s -> should fail (shows effective threshold)"),
-        ("C6", "tight priority", [None, h(120), h(120)], [2, 4, 4], [2, 2, 2], False,
-         "tight priority, 3 requests, two 2 h gaps, varied risks"),
+        ("C7", "tight priority", [None, h(120), h(120)], seed0_three, [2, 2, 2], False,
+         "tight priority, 3 requests, default risks, two 2 h gaps"),
+        ("C8", "tight priority", [None, h(24 * 60), h(24 * 60)], seed0_three, [2, 2, 2], False,
+         "tight priority, 3 requests, default risks, two 24 h gaps"),
+        ("C9", "tight priority", [None, h(24 * 60, 1), h(24 * 60, 1)], seed0_three, [2, 2, 2], False,
+         "tight priority, 3 requests, default risks, two 24 h 1 s gaps"),
     ]
 
     print()
@@ -416,8 +455,66 @@ def _main_body(args):
     print()
     print("Mismatches between goal text and validator:", [m[0] for m in mismatches])
     print("Counterexamples where tight-priority schedule > 1 h was accepted:", bug_cases)
-    reproduced = set(["C3", "C4", "C6"]).issubset(set(bug_cases))
+    reproduced = set(["C3", "C4", "C5", "C7", "C8"]).issubset(set(bug_cases))
     print("RESULT:", "BUG REPRODUCED" if reproduced else "NOT REPRODUCED")
+    print()
+
+    # Exhaust all risk sequences each class can generate, not samples of seeds.
+    # 4 two-request classes * 2^2 + 4 three-request classes * 2^3 = 48.
+    enum = {"total": 0, "two_request": 0, "three_request": 0,
+            "mismatch_1h1s": 0, "accept_24h": 0, "reject_24h1s": 0,
+            "tight_control_rejected": 0}
+    enum_by_class = {}
+    for cls_name in tp_classes:
+        n_req = 3 if "ThreeChanges" in cls_name else 2
+        count_for_class = 0
+        for risks in itertools.product((2, 3), repeat=n_req):
+            gaps = [None] + [h(60, 1)] * (n_req - 1)
+            impacts = [2] * n_req
+            rows = build_rows(risk_to_duration, "tight priority", gaps, list(risks), impacts, base)
+            table_stub.rows = rows
+            tp = make_task(namespace, "tight priority")
+            tp_reward, _, _, _ = tp.validate(page=None, chat_messages=[])
+            table_stub.rows = rows
+            tight = make_task(namespace, "tight")
+            tight_reward, _, _, _ = tight.validate(page=None, chat_messages=[])
+            assert tp_reward == 1.0 and tight_reward == 0.0, (cls_name, risks, tp_reward, tight_reward)
+            count_for_class += 1
+            enum["total"] += 1
+            if n_req == 2:
+                enum["two_request"] += 1
+            else:
+                enum["three_request"] += 1
+            enum["mismatch_1h1s"] += 1
+            enum["tight_control_rejected"] += 1
+
+            for gap, key, expected in (
+                (h(24 * 60), "accept_24h", 1.0),
+                (h(24 * 60, 1), "reject_24h1s", 0.0),
+            ):
+                rows2 = build_rows(
+                    risk_to_duration, "tight priority",
+                    [None] + [gap] * (n_req - 1), list(risks), impacts, base,
+                )
+                table_stub.rows = rows2
+                task2 = make_task(namespace, "tight priority")
+                reward2, _, _, _ = task2.validate(page=None, chat_messages=[])
+                assert reward2 == expected, (cls_name, risks, gap, reward2)
+                enum[key] += 1
+        enum_by_class[cls_name] = count_for_class
+        print("  exhaustive class %-70s risk sequences=%d" % (cls_name, count_for_class))
+    assert enum == {
+        "total": 48, "two_request": 16, "three_request": 32,
+        "mismatch_1h1s": 48, "accept_24h": 48, "reject_24h1s": 48,
+        "tight_control_rejected": 48,
+    }, enum
+    print("EXHAUSTIVE DEFAULT-RISK AUDIT: classes=8; combinations=%d (2-request=%d, 3-request=%d)"
+          % (enum["total"], enum["two_request"], enum["three_request"]))
+    print("  gap=1h1s: tight priority accepted and tight rejected in %d/%d combinations"
+          % (enum["mismatch_1h1s"], enum["total"]))
+    print("  tight priority gap=24h accepted %d/%d; gap=24h1s rejected %d/%d"
+          % (enum["accept_24h"], enum["total"], enum["reject_24h1s"], enum["total"]))
+    print()
     print()
     print("Interpretation limits:")
     print("  - Synthetic API rows; no ServiceNow instance, browser, model or rollout was used.")

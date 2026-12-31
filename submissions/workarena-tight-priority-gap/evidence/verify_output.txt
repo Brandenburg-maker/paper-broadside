@@ -1,10 +1,11 @@
-Repository: _new_investigations\repos\WorkArena
+Repository: <repo> (path supplied with --repo; local paths normalized in this log)
 Fixed commit: e885130962f61fb64ac305497996a46cfc7d18f0
 Source read from git objects (git show <commit>:<path>):
   schedule   sha256=534a3f95ef7b9b38e0beae70dcf508ec8e07ac5a2c80485d6f0bcc003b96d726  src/browsergym/workarena/tasks/compositional/manage_change_request_schedule.py
   form       sha256=01c6a487782d727841552a2922c6bbac53329ddb2e8aad70cc35195e142c387b  src/browsergym/workarena/tasks/form.py
   protocols  sha256=682d9391efe6c2a6d8ddad6aae195bec84929e004d5549ca38e2d915dbf3c505  src/browsergym/workarena/data_files/setup_files/knowledge/protocols.json
   curriculum sha256=6659cf2e29de7ef9f818f36ff73483189a601b4278ae9287f4b0402dfb660730  src/browsergym/workarena/tasks/compositional/utils/curriculum.py
+Historical public commit d79032d: max_difference = 1 if self.goal_type == "tight" else 24
 
 Static checks from the same git objects
   schedule.py:195  max_difference = 1 if self.goal_type == "tight" else 24
@@ -13,17 +14,19 @@ Static checks from the same git objects
     goal text: tight priority Edit the schedule of the change requests by setting the start and end dates so that the change requests do not overlap. There should not be more than one hour between conescutive change requests in the schedule and the higher impact change requests should be tackled first.
   protocols.json  'Scheduling Your Change Requests' contains 'no more than one hour': True
   tight-priority task classes: 8
-    - TwoChangesTightPriorityVariedRiskChangeRequestSchedulingTask
-    - TwoChangesWideTightPriorityVariedRiskChangeRequestSchedulingTask
-    - TwoChangesFixTightPriorityVariedRiskChangeRequestSchedulingTask
-    - TwoChangesFixWideTightPriorityVariedRiskChangeRequestSchedulingTask
-    - ThreeChangesTightPriorityVariedRiskChangeRequestSchedulingTask
-    - ThreeChangesWideTightPriorityVariedRiskChangeRequestSchedulingTask
-    - ThreeChangesFixTightPriorityVariedRiskChangeRequestSchedulingTask
-    - ThreeChangesFixWideTightPriorityVariedRiskChangeRequestSchedulingTask
+    - TwoChangesTightPriorityVariedRiskChangeRequestSchedulingTask  uniform_risk=False: True
+    - TwoChangesWideTightPriorityVariedRiskChangeRequestSchedulingTask  uniform_risk=False: True
+    - TwoChangesFixTightPriorityVariedRiskChangeRequestSchedulingTask  uniform_risk=False: True
+    - TwoChangesFixWideTightPriorityVariedRiskChangeRequestSchedulingTask  uniform_risk=False: True
+    - ThreeChangesTightPriorityVariedRiskChangeRequestSchedulingTask  uniform_risk=False: True
+    - ThreeChangesWideTightPriorityVariedRiskChangeRequestSchedulingTask  uniform_risk=False: True
+    - ThreeChangesFixTightPriorityVariedRiskChangeRequestSchedulingTask  uniform_risk=False: True
+    - ThreeChangesFixWideTightPriorityVariedRiskChangeRequestSchedulingTask  uniform_risk=False: True
   SMALL_TIGHT_SCHEDULING_TASKS: 16 entries, 4 are tight-priority
   LARGE_TIGHT_SCHEDULING_TASKS: 16 entries, 4 are tight-priority
   curriculum.py mentions SMALL_TIGHT/LARGE_TIGHT: 3 / 2
+  default risk generation: RandomState(0).randint(2,4,2) -> [2, 3]; three -> [2, 3, 3]
+  durations for seed0 two requests: [3, 2] days
 
 Executed: ManageChangeRequestScheduleTask.validate (real function from git object)
 Stubs: table_api_call returns the synthetic rows; final compositional parent check returns success
@@ -47,18 +50,37 @@ C1  tight priority -,1800s   [2, 2]   True      1        True OK      stubbed fi
       case: tight priority, 30 min gap -> within 1 h, should pass
 C2  tight priority -,3600s   [2, 2]   True      1        True OK      stubbed final compositional validation
       case: tight priority, exactly 60 min -> allowed by goal
-C3  tight priority -,7200s   [2, 2]   False     1        True MISMATCH stubbed final compositional validation
-      case: MINIMAL COUNTEREXAMPLE: 2 h gap, goal says <= 1 h
-C4  tight priority -,86400s  [2, 2]   False     1        True MISMATCH stubbed final compositional validation
+C3  tight priority -,3601s   [2, 2]   False     1        True MISMATCH stubbed final compositional validation
+      case: MINIMAL COUNTEREXAMPLE: seed0 risks [2,3], 1 h 1 s gap, goal says <= 1 h
+C4  tight priority -,7200s   [2, 2]   False     1        True MISMATCH stubbed final compositional validation
+      case: tight priority, default risks, 2 h gap, goal says <= 1 h
+C5  tight priority -,86400s  [2, 2]   False     1        True MISMATCH stubbed final compositional validation
       case: tight priority, 24 h gap, goal says <= 1 h
-C5  tight priority -,86401s  [2, 2]   False     0        False OK      Change requests are overlapping or not respecting the maximum spacing.
+C6  tight priority -,86401s  [2, 2]   False     0        False OK      Change requests are overlapping or not respecting the maximum spacing.
       case: tight priority, 24 h 1 s -> should fail (shows effective threshold)
-C6  tight priority -,7200s,7200s [2, 2, 2] False     1        True MISMATCH stubbed final compositional validation
-      case: tight priority, 3 requests, two 2 h gaps, varied risks
+C7  tight priority -,7200s,7200s [2, 2, 2] False     1        True MISMATCH stubbed final compositional validation
+      case: tight priority, 3 requests, default risks, two 2 h gaps
+C8  tight priority -,86400s,86400s [2, 2, 2] False     1        True MISMATCH stubbed final compositional validation
+      case: tight priority, 3 requests, default risks, two 24 h gaps
+C9  tight priority -,86401s,86401s [2, 2, 2] False     0        False OK      Change requests are overlapping or not respecting the maximum spacing.
+      case: tight priority, 3 requests, default risks, two 24 h 1 s gaps
 
-Mismatches between goal text and validator: ['C3', 'C4', 'C6']
-Counterexamples where tight-priority schedule > 1 h was accepted: ['C3', 'C4', 'C6']
+Mismatches between goal text and validator: ['C3', 'C4', 'C5', 'C7', 'C8']
+Counterexamples where tight-priority schedule > 1 h was accepted: ['C3', 'C4', 'C5', 'C7', 'C8']
 RESULT: BUG REPRODUCED
+
+  exhaustive class TwoChangesTightPriorityVariedRiskChangeRequestSchedulingTask           risk sequences=4
+  exhaustive class TwoChangesWideTightPriorityVariedRiskChangeRequestSchedulingTask       risk sequences=4
+  exhaustive class TwoChangesFixTightPriorityVariedRiskChangeRequestSchedulingTask        risk sequences=4
+  exhaustive class TwoChangesFixWideTightPriorityVariedRiskChangeRequestSchedulingTask    risk sequences=4
+  exhaustive class ThreeChangesTightPriorityVariedRiskChangeRequestSchedulingTask         risk sequences=8
+  exhaustive class ThreeChangesWideTightPriorityVariedRiskChangeRequestSchedulingTask     risk sequences=8
+  exhaustive class ThreeChangesFixTightPriorityVariedRiskChangeRequestSchedulingTask      risk sequences=8
+  exhaustive class ThreeChangesFixWideTightPriorityVariedRiskChangeRequestSchedulingTask  risk sequences=8
+EXHAUSTIVE DEFAULT-RISK AUDIT: classes=8; combinations=48 (2-request=16, 3-request=32)
+  gap=1h1s: tight priority accepted and tight rejected in 48/48 combinations
+  tight priority gap=24h accepted 48/48; gap=24h1s rejected 48/48
+
 
 Interpretation limits:
   - Synthetic API rows; no ServiceNow instance, browser, model or rollout was used.
