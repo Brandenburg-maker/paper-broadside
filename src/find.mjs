@@ -28,14 +28,20 @@ function paperURL(url) {
 
 export function queryFor(input) {
   const q = normalize(input);
+  // Citations copied from a paper often carry an arXiv category tag or a
+  // sentence-ending mark, e.g. "arXiv:2401.12345v1 [cs.CL]" or ".../10.1000/abc.".
   const arxiv = q.match(
-    /^(?:(?:https?:\/\/)?(?:www\.)?arxiv\.org\/(?:pdf|abs|html)\/|arxiv\s*:\s*|(?:doi\s*:\s*|(?:https?:\/\/)?(?:dx\.)?doi\.org\/)?10\.48550\/arxiv\.)?(\d{4}\.\d{4,5})(?:v\d+)?(?:\.pdf)?\/?(?:[?#].*)?$/,
+    /^(?:(?:https?:\/\/)?(?:www\.|export\.)?arxiv\.org\/(?:pdf|abs|html)\/|arxiv\s*:\s*|(?:doi\s*:\s*|(?:https?:\/\/)?(?:dx\.)?doi\.org\/)?10\.48550\/arxiv\.)?(\d{4}\.\d{4,5})(?:v\d+)?(?:\.pdf)?\/?(?:[?#].*)?(?:\s*\[[a-z][a-z0-9.-]*\])?[.,;]?$/,
   );
   if (arxiv) return { id: arxiv[1], kind: "arxiv" };
-  const doi = normalizeDoi(q.replace(/^(?:dx\.)?doi\.org\//, "https://doi.org/"));
+  const doi = normalizeDoi(
+    q
+      .replace(/[.,;]+$/, "")
+      .replace(/^(?:dx\.)?doi\.org\//, "https://doi.org/"),
+  );
   if (doi) return { id: doi.replace(/\/$/, ""), kind: "doi" };
   const record = q.match(
-    /^(?:https?:\/\/[^ ]+\/cases\/)?(pir-\d{4}-\d+|evid-\d+)(?:\/)?(?:\?[^#]*)?(?:#(.*))?$/,
+    /^(?:https?:\/\/[^ ]+\/cases\/)?(pir-\d{4}-\d+|evid-\d+)(?:\/)?(?:\?[^#]*)?[.,;]?(?:#(.*))?$/,
   );
   if (record) {
     const [, id, hash] = record;
