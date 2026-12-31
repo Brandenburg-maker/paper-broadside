@@ -19,6 +19,23 @@ assert.equal(
 );
 assert(Array.isArray(JSON.parse(read("sample.json"))));
 const base = "/paper-broadside/";
+const swarmItems = JSON.parse(read("swarm.json"));
+assert.deepEqual(
+  swarmItems.map((item) => item.id).sort(),
+  data.cases.map((item) => item.id).sort(),
+  "每条案件应恰好出现在一个蜂群中",
+);
+for (const item of swarmItems) {
+  assert.equal(item.url, base + "cases/" + item.id + "/");
+  assert(item.title?.trim(), item.id);
+  if (item.subject) assert.match(item.arxiv, /^\d{4}\.\d{4,5}$/);
+  assert(item.venues?.length && item.venues.every((v) => v.name && /^(?:\d{4})?$/.test(v.year)), item.id);
+  if (item.field) {
+    assert.match(item.work, /^W\d+$/);
+    assert.match(item.topic, /^T\d+$/);
+    assert.equal(item.subfield.slice(0, 2), item.field);
+  }
+}
 const progress = read("progress/index.html");
 for (const c of data.cases)
   assert(progress.includes('id="' + c.id + '"'), c.id);

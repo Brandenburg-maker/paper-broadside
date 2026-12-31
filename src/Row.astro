@@ -1,26 +1,16 @@
 ---
-import { identifiers, normalize } from "./find.mjs";
+import { swarmItem } from "./swarm-data.mjs";
 import { link, positions } from "./lib";
 import { filesFor } from "./attachments.mjs";
 const { c, searchable = false } = Astro.props;
 const count = c.evidence.flatMap(filesFor).length;
+const { text, ...index } = searchable ? swarmItem(c, link(c.id)) : {};
 ---
 
 <div
   class="row"
-  data-search={searchable ? normalize(JSON.stringify(c)) : undefined}
-  data-fields={searchable ? JSON.stringify([
-    c.category,
-    c.level,
-    c.assessment,
-    c.response,
-    c.status,
-    c.published.slice(0, 4),
-    c.created.slice(0, 4),
-    c.open.length ? "待调查" : "无开放任务",
-    c.scope,
-  ]) : undefined}
-  data-ids={searchable ? identifiers(c) : undefined}
+  data-search={text}
+  data-swarm-item={searchable ? JSON.stringify(index) : undefined}
 >
   <div>
     <a href={link(c.id)}>

@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import cards from "../data/genui.json" with { type: "json" };
+import { visualAssets } from "../src/checkMotion.mjs";
+import { readValue } from "../src/demo.mjs";
+import { trials } from "../src/revisions.mjs";
 import { queryFor, identifiers, matches, evidenceTarget } from "../src/find.mjs";
 import { lessons, outcome, explanation } from "../src/labStories.mjs";
 
@@ -32,4 +37,22 @@ test("each interactive choice includes results and a calculation", () => {
   assert.equal(outcome("starvla",1)[1][1],"32.1%");
   assert.equal(outcome("position",159)[1][1],"在左边");
   assert.equal(outcome("position",160)[1][1],"不算在左边");
+});
+
+test("home questions have their drawings and round-trip every preset to the case slider", () => {
+  const assets = new Set(["pencil", ...trials.map(([image]) => image)]);
+  for (const { id, initial, choices } of lessons) {
+    assert(choices.some(([n]) => n === (initial ?? choices[0][0])), id);
+    if (id !== "order") {
+      assets.add(id + "-cover");
+      for (const image of visualAssets[id]) assets.add(image);
+    }
+    if (id === "starvla") continue;
+    const { spec } = cards[id];
+    const { max } = spec.elements.control.props;
+    for (const [n] of choices)
+      assert.equal(readValue({ max, start: -1 }, String(n)), n, id);
+  }
+  for (const image of assets)
+    assert(existsSync(new URL("../public/checks/" + image + ".webp", import.meta.url)), image);
 });
