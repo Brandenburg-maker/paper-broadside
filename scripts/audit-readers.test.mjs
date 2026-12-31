@@ -263,6 +263,7 @@ test("符号链接 CLI 与 JSON 使用同一快照，缺登记表、错误 ref �
   for (const file of [
     "scripts/audit-readers.mjs",
     "scripts/audit-registrations.mjs",
+    "scripts/audit-pr-history.mjs",
     "src/submission.mjs",
     "src/figures.mjs",
   ])
