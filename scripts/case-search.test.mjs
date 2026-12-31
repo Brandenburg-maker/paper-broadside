@@ -80,7 +80,7 @@ test("索引只匹配案件内容，不把 JSON 属性名当作原文", () => {
   assert.equal(search({ q: "assessment" }).selected.length, 0);
 });
 
-test("全库搜索、分组列表和首页弹层各自保留检索范围", async (t) => {
+async function setupRoutes(t, url, library = true) {
   const { routes } = await import("../src/swarm-location.ts");
   const previous = { location: globalThis.location, history: globalThis.history };
   t.after(() => {
@@ -89,43 +89,108 @@ test("全库搜索、分组列表和首页弹层各自保留检索范围", async
       else globalThis[key] = value;
     }
   });
-  const entries = [];
+  globalThis.location = new URL(url, "https://example.org/");
+  const entries = [[null, location]];
+  let cursor = 0;
   globalThis.history = {
     state: null,
     pushState(state, title, url) {
-      entries.push([this.state, location]);
+      entries.splice(++cursor);
       this.replaceState(state, title, url);
     },
     replaceState(state, title, url) {
       this.state = state;
       globalThis.location = new URL(url, location);
+      entries[cursor] = [state, location];
     },
     back() {
-      [this.state, globalThis.location] = entries.pop();
+      this.go(-1);
+    },
+    go(delta) {
+      cursor += delta;
+      assert.ok(entries[cursor], "返回不能越过本次浏览的入口");
+      [this.state, globalThis.location] = entries[cursor];
     },
   };
+  return routes(library);
+}
 
-  const query = new URLSearchParams({ q: "论文 & AI", f8: "泛 AI" }).toString();
-  const within = new URLSearchParams({ q: "EVID-000001", year: "2025" }).toString();
-  for (const library of [true, false]) {
-    globalThis.location = new URL("https://example.org/" + (library ? "cases/?" + query : "?other=1"));
-    const { readRoute, pushView, replaceView, leaveView } = routes(library);
+for (const library of [true, false]) {
+  test((library ? "案件库" : "首页弹层") + "逐级返回和前进，保留两层搜索与选中案件", async (t) => {
+    const query = new URLSearchParams({ q: "论文 & AI", f8: "泛 AI" }).toString();
+    const within = new URLSearchParams({ q: "EVID-000001", year: "2025" }).toString();
+    const { readRoute, pushView, visitStep, previousStep, replaceView, leaveView } =
+      await setupRoutes(t, library ? "cases/?" + query : "?other=1", library);
+    const entry = location.href;
     if (!library) {
       assert.equal(readRoute(), undefined);
       pushView("fields");
       replaceView("fields", "", 0, undefined, query);
     }
     assert.equal(readRoute().query, query);
-    replaceView("cases");
+    const fields = location.href;
+    pushView("cases");
     const atlas = location.href;
-    pushView("cases", "评测与结论");
-    replaceView("cases", "评测与结论", 3, first.id, undefined, within);
+    const key = "评测与结论";
+    pushView("cases", key);
+    for (const step of [1, 2, 3]) {
+      assert.equal(visitStep("cases", key, step), true);
+      assert.equal(previousStep(), step - 1);
+    }
+    visitStep("cases", key, 3, undefined, within);
+    visitStep("cases", key, 3, first.id, within);
     assert.equal(location.search, library ? "?" + query : "?other=1");
+    history.back();
+    assert.equal(readRoute().step, 2);
+    assert.equal(readRoute().within, "");
+    history.go(1);
     assert.deepEqual(readRoute(), {
-      mode: "cases", key: "评测与结论", step: 3, query, within, recordId: first.id,
+      mode: "cases", key, step: 3, query, within, recordId: first.id,
     });
+    for (const step of [2, 1, 0]) {
+      assert.equal(visitStep("cases", key, previousStep()), false);
+      assert.equal(readRoute().step, step);
+      assert.equal(readRoute().query, query);
+    }
+    assert.equal(previousStep(), -1);
     leaveView(false);
     assert.equal(location.href, atlas);
     assert.equal(readRoute().within, "");
+    history.back();
+    assert.equal(location.href, fields);
+    if (!library) {
+      history.go(5);
+      leaveView(true);
+      assert.equal(location.href, entry);
+    }
+  });
+}
+
+test("从图形直接跳到列表只退一步，关闭则回原分组总览", async (t) => {
+  const { pushView, visitStep, previousStep, readRoute, leaveView } = await setupRoutes(t, "cases/?q=AI");
+  pushView("arxiv");
+  const atlas = location.href;
+  pushView("arxiv", "cs.RO");
+  visitStep("arxiv", "cs.RO", 3);
+  assert.equal(previousStep(), 0);
+  visitStep("arxiv", "cs.RO", previousStep());
+  assert.equal(readRoute().step, 0);
+  visitStep("arxiv", "cs.RO", 1);
+  visitStep("arxiv", "cs.RO", 3);
+  assert.equal(previousStep(), 1);
+  leaveView(false);
+  assert.equal(location.href, atlas);
+});
+
+test("直接打开分享链接没有站内历史时，按层级返回，不跳出案件库", async (t) => {
+  const { visitStep, previousStep, readRoute, leaveView } =
+    await setupRoutes(t, "cases/?q=AI#swarm/fields/17/list?within=q%3DPIR");
+  for (const step of [2, 1, 0]) {
+    assert.equal(previousStep(), step);
+    assert.equal(visitStep("fields", "17", step), true);
+    assert.equal(readRoute().step, step);
+    assert.equal(readRoute().within, "");
   }
+  leaveView(false);
+  assert.equal(location.href, "https://example.org/cases/?q=AI");
 });

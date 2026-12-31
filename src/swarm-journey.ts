@@ -18,7 +18,8 @@ const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey
 
 export function createJourney(
   container: HTMLElement,
-  onStep: (key: string, step: number, recordId?: string, within?: string) => void,
+  onStep: (key: string, step: number, recordId?: string, within?: string) => boolean,
+  previousStep: () => number,
   onLeave: () => void,
 ) {
   const dialog = container instanceof HTMLDialogElement ? container : undefined;
@@ -65,6 +66,7 @@ export function createJourney(
   const empty = get(".no-matches");
   const form = root.querySelector<HTMLFormElement>(".case-search")!;
   let groupItems: Item[] = [];
+  let atlasLabel = "";
   let within = "";
   const filter = filters(form, (query, animate) => {
     if (within === query) return;
@@ -238,8 +240,8 @@ export function createJourney(
     const arxiv = !issue && !discipline && code !== "pending";
     const label = discipline ? "子学科" : issue ? "学科分组" : "问题类型";
     controls[1].textContent = discipline ? label : "分类";
-    get(".return span").textContent = issue ? "全部问题" : arxiv ? "arXiv 专题" : "全部学科";
-    back.setAttribute("aria-label", "返回" + get(".return span").textContent);
+    atlasLabel = issue ? "问题类型" : arxiv ? "arXiv 专题" : "全部学科";
+    updateReturn();
     get("#journey-name").textContent = group.name;
     get(".identity small").textContent = [
       discipline ? "OpenAlex 自动分类" : arxiv && code !== "other" ? code : "",
@@ -333,14 +335,19 @@ export function createJourney(
     }));
   }
 
+  function updateReturn() {
+    const label = controls[previousStep()]?.textContent ?? atlasLabel;
+    get(".return span").textContent = label;
+    back.setAttribute("aria-label", "返回" + label);
+    get(".pull-hint").textContent = "继续滑动返回" + label;
+  }
+
   function updateStep() {
     const current = atList() ? 3 : Math.min(2, closest(progress));
     if (current === step) return;
     if (current === 3) cancelPull(performance.now());
-    resetList = step === 3;
     step = current;
     root.dataset.stop = String(step);
-    if (!closing && isOpen()) onStep(groupKey, step, step === 3 ? selectedRow?.dataset.id : undefined, step === 3 ? within : "");
     controls.forEach((b, i) => {
       if (i === step) b.setAttribute("aria-current", "step");
       else b.removeAttribute("aria-current");
@@ -349,7 +356,7 @@ export function createJourney(
       touch.matches ? "上滑展开分类 · 双指收拢返回" : "向下滚动展开分类 · 向上滚动返回",
       touch.matches ? "双指放大或点击分类 · 拖动平移" : "指向分类，向下滚动查看标题 · 拖动平移",
       touch.matches ? "上滑查看列表 · 点击标题定位" : "向下滚动查看列表 · 指向标题滚动可定位",
-      touch.matches ? "返回标题视图" : "在列表顶部向上滚动返回",
+      touch.matches ? "返回" + get(".return span").textContent : "在列表顶部向上滚动返回",
     ][step];
   }
 
@@ -588,11 +595,14 @@ export function createJourney(
       request();
   }
 
-  function go(index: number, row?: HTMLAnchorElement) {
+  function go(index: number, row?: HTMLAnchorElement, restoring = false) {
     if (closing) return;
     cancelIdleAdvance();
     clearTimeout(settle);
-    zoomUntil = 0;
+    index = bound(index, 3);
+    if (!restoring && !onStep(groupKey, index, row?.dataset.id, index === 3 ? within : "")) return;
+    updateReturn();
+    if (!restoring) zoomUntil = 0;
     retreat = 0;
     const from = closest(target);
     if (from === 3 && index < 3) cancelPull();
@@ -601,9 +611,11 @@ export function createJourney(
       if (currentTopic !== focusedTopic) focusTopic(currentTopic);
     }
     if (index === 0) remember(-1);
+    if (index === 3) resetList = false;
+    else if (from === 3) resetList = true;
     if (row) positionList(row);
     if (index < 3 && !selectedRow) records.scrollTop = 0;
-    target = stops[bound(index, 3)];
+    target = stops[index];
     const selected = selectedNode();
     if (selected) center(selected);
     else if (index < 2 || !selectedRow) goalX = goalY = 0;
@@ -630,7 +642,7 @@ export function createJourney(
       const link = document.elementFromPoint(x, y)?.closest<HTMLAnchorElement>(".records > a");
       markRow(link ?? rows.find((row) => row === document.activeElement));
     }
-    go(2);
+    goBack();
     zoomDirection = -1;
     zoomUntil = performance.now() + 190;
   }
@@ -662,7 +674,7 @@ export function createJourney(
         const card = document.elementFromPoint(x, y)?.closest<HTMLElement>(".headlines a");
         if (card) remember(cards.indexOf(card));
       }
-      go(from - 1);
+      goBack();
     } else {
       if (topics.inert && headlines.inert) return false;
       const toList = from === 2 && progress >= 0.67;
@@ -702,8 +714,7 @@ export function createJourney(
       // A single wheel detent is enough to move forward or back, while
       // small trackpad tails near a stop stay anchored to that stop.
       const adjust = Math.sign(offset) === Math.sign(amount) && Math.abs(offset) > 0.048;
-      target = stops[bound(index + (adjust ? Math.sign(offset) : 0), 3)];
-      request();
+      go(index + (adjust ? Math.sign(offset) : 0));
     }, 305);
     request();
   }
@@ -848,15 +859,14 @@ export function createJourney(
     }
     if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === "ArrowDown") go(closest(target) + 1);
     else if (e.key === "ArrowLeft" || e.key === "PageUp" || e.key === "ArrowUp") {
-      if (target === 0 && progress === 0) leave();
-      else go(closest(target) - 1);
+      goBack();
     } else if (e.key === "Home") go(0);
     else if (e.key === "End") go(3);
     else return;
     e.preventDefault();
   };
   controls.forEach((b, i) => (b.onclick = () => go(i)));
-  cue.onclick = () => go(step === 3 ? 2 : step + 1);
+  cue.onclick = () => step === 3 ? goBack() : go(step + 1);
 
   function finish() {
     if (root.hidden) return;
@@ -878,7 +888,7 @@ export function createJourney(
 
   function leave(navigate = true) {
     if (root.hidden || closing) return;
-    go(0);
+    go(0, undefined, true);
     closing = true;
     // While the detail covers the atlas, fit all fields and measure the
     // real destination again. This also handles orientation changes.
@@ -890,7 +900,13 @@ export function createJourney(
     request();
   }
 
-  back.onclick = () => leave();
+  function goBack() {
+    const previous = previousStep();
+    if (previous < 0) leave();
+    else go(previous);
+  }
+
+  back.onclick = goBack;
   get(".exit").onclick = () => dialog ? dialog.close() : leave();
   dialog?.addEventListener("close", finish);
   new MutationObserver(() => {
@@ -928,5 +944,15 @@ export function createJourney(
     request();
     scheduleIdleAdvance(view);
   }
-  return { enter, reset: finish, leave: () => leave(false), back: () => leave() };
+  function restore(key: string, view: JourneyView) {
+    if (root.hidden || closing || key !== groupKey) return false;
+    if (view.step === 3) {
+      searchList(view.within ?? "", true);
+      positionList(rows.find((row) => !row.hidden && row.dataset.id === view.recordId));
+    }
+    go(view.step, undefined, true);
+    return true;
+  }
+
+  return { enter, restore, reset: finish, leave: () => leave(false), back: goBack };
 }

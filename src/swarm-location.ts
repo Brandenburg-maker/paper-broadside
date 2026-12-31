@@ -43,26 +43,69 @@ export function routes(library: boolean) {
   }
 
   function pushView(mode: string, key = "") {
-    const depth = key ? (history.state?.swarmDepth ?? 0) + 1 : 1;
-    history.pushState({ ...history.state, swarmDepth: depth, swarmChild: !!key }, "", path(mode, key));
+    const depth = history.state?.swarmDepth ?? 0;
+    history.pushState(
+      {
+        ...history.state,
+        // Only an overlay opened here can safely rewind to the home page.
+        swarmDepth: !library && (depth > 0 || !readRoute()) ? depth + 1 : 0,
+        swarmChild: !!key,
+        swarmSteps: [],
+        swarmRecord: undefined,
+      },
+      "",
+      path(mode, key),
+    );
+  }
+
+  // Keep destinations, not the animation frames between them. The reader
+  // can jump straight from a shape to the list or open a shared deep link.
+  const steps = (): number[] => history.state?.swarmSteps ?? [];
+  function previousStep() {
+    return steps().at(-1) ?? (readRoute()?.step ?? 0) - 1;
+  }
+
+  function visitStep(mode: string, key: string, step: number, recordId?: string, within = "") {
+    const current = readRoute()!.step;
+    const trail = steps();
+    const index = trail.indexOf(step);
+    if (index >= 0) {
+      history.go(index - trail.length);
+      return false; // popstate will move the existing journey.
+    }
+    if (step === current || (!trail.length && step < current)) {
+      replaceView(mode, key, step, recordId, undefined, within);
+      return true;
+    }
+    history.pushState(
+      { ...history.state, swarmSteps: [...trail, current], swarmRecord: recordId },
+      "",
+      path(mode, key, step, undefined, within),
+    );
+    return true;
   }
 
   function replaceView(mode: string, key = "", step = 0, recordId?: string, query?: string, within?: string) {
     const url = path(mode, key, step, query, within);
     if ((library ? location.pathname + location.search + location.hash : location.hash) !== url
         || history.state?.swarmRecord !== recordId)
-      history.replaceState({ ...history.state, swarmRecord: recordId }, "", url);
+      history.replaceState({
+        ...history.state,
+        ...(!key && { swarmSteps: [], swarmChild: false }),
+        swarmRecord: recordId,
+      }, "", url);
   }
 
   function leaveView(home: boolean) {
     const route = readRoute();
     if (!route) return;
     const depth = history.state?.swarmDepth ?? 0;
-    if (home && depth) history.go(-depth);
-    else if (!home && history.state?.swarmChild) history.back();
+    if (home && depth) history.go(-(depth + steps().length));
+    else if (!home && history.state?.swarmChild) history.go(-(steps().length + 1));
     else if (!home) replaceView(route.mode);
-    else history.replaceState(history.state, "", location.pathname + location.search);
+    else history.replaceState({ ...history.state, swarmSteps: [], swarmChild: false, swarmRecord: undefined },
+      "", location.pathname + location.search);
   }
 
-  return { readRoute, pushView, replaceView, leaveView };
+  return { readRoute, pushView, visitStep, previousStep, replaceView, leaveView };
 }

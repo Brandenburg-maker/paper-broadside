@@ -15,7 +15,7 @@ const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit,
 export function swarm(container: HTMLElement) {
   const dialog = container instanceof HTMLDialogElement ? container : undefined;
   const isOpen = () => !dialog || dialog.open;
-  const { readRoute, pushView, replaceView, leaveView } = routes(!dialog);
+  const { readRoute, pushView, visitStep, previousStep, replaceView, leaveView } = routes(!dialog);
   const results = container.querySelector<HTMLElement>(".library-results");
   const rows = [...container.querySelectorAll<HTMLElement>("[data-swarm-item]")];
   const find = (selector: string) => container.querySelector<HTMLElement>(selector)!;
@@ -31,7 +31,8 @@ export function swarm(container: HTMLElement) {
   const reset = find(".reset");
   const journey = createJourney(
     container,
-    (key, step, id, within) => replaceView(mode, key, step, id, undefined, within),
+    (key, step, id, within) => visitStep(mode, key, step, id, within),
+    previousStep,
     () => leaveView(false),
   );
   const enter = journey.enter;
@@ -482,7 +483,8 @@ export function swarm(container: HTMLElement) {
   };
 
   function chooseMode(next: string) {
-    replaceView(next);
+    if (next === mode) return;
+    pushView(next);
     switchMode(next);
   }
   tabs.forEach((tab) => (tab.onclick = () => chooseMode(tab.dataset.mode!)));
@@ -554,6 +556,8 @@ export function swarm(container: HTMLElement) {
       return;
     }
     if (!isOpen()) show(route.mode, false);
+    else if (route.mode === mode && route.query === query && route.key && journey.restore(route.key, route))
+      return;
     else if (route.mode !== mode || route.query !== query || route.key) {
       journey.reset();
       if (mode !== route.mode || route.query !== query) switchMode(route.mode);
