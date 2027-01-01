@@ -5,7 +5,7 @@
 ## 先确认方向
 
 - 小改动、缺陷修复、补测试可以直接发 PR。
-- 涉及数据兼容、搜索方案或审核流程的改动，先[开一个架构讨论 Issue](https://github.com/stlin256/paper-broadside/issues/new?template=engineering.md)。
+- 涉及数据兼容、搜索方案或审核流程的改动，建议先[开一个架构讨论 Issue](https://github.com/stlin256/paper-broadside/issues/new?template=engineering.md)。
 - 动手前先看已有开放 PR 和 Issue，避免和正在进行的改动重复。
 
 ## 本地准备

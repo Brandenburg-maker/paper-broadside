@@ -2,7 +2,7 @@
 
 一份 PR 聚焦一个可以被推翻的问题。先按标题、DOI 或 arXiv 编号查重，同时查看[未合并投稿](https://github.com/stlin256/paper-broadside/pulls)。同一论文的不同问题可以分别登记。
 
-只提交代码、测试或文档等工程改动时，不必按研究投稿撰写八段正文：见[工程贡献指南](docs/ENGINEERING.md)。
+只提交代码、测试或文档等工程改动时，不必按研究投稿撰写八段正文：见[工程贡献指南](https://github.com/stlin256/paper-broadside/blob/main/docs/ENGINEERING.md)。
 
 ## 每篇新稿都要能看懂、能操作、能分享
 
