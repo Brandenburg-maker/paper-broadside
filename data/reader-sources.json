@@ -152,5 +152,6 @@
   "EVID-000266": "submissions/sari-bleu-outputs/README.md",
   "EVID-000267": "submissions/act-validation-normalization/README.md",
   "EVID-000268": "submissions/pusht-data-split/README.md",
-  "EVID-000269": "submissions/anomaly-transformer-threshold-weight/README.md"
+  "EVID-000269": "submissions/anomaly-transformer-threshold-weight/README.md",
+  "EVID-000270": "submissions/decision-transformer-atari-timestep/README.md"
 }
