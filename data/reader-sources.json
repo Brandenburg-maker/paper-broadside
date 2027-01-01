@@ -156,5 +156,6 @@
   "EVID-000270": "submissions/decision-transformer-atari-timestep/README.md",
   "EVID-000271": "submissions/bert4rec-discarded-history/README.md",
   "EVID-000272": "submissions/we-math-loose-rm/README.md",
-  "EVID-000273": "submissions/finmme-average/README.md"
+  "EVID-000273": "submissions/finmme-average/README.md",
+  "EVID-000274": "submissions/ogbench-uniform-future/README.md"
 }
