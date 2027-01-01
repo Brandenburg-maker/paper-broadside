@@ -143,5 +143,7 @@
   "EVID-000257": "submissions/arena-hard-style-control-offset/README.md",
   "EVID-000258": "submissions/mint-mmlu-extract-answer-indent/README.md",
   "EVID-000259": "submissions/informer-probattn-causal-cumsum/README.md",
-  "EVID-000260": "submissions/grace-door-color/README.md"
+  "EVID-000260": "submissions/grace-door-color/README.md",
+  "EVID-000261": "submissions/sonicbench-article/README.md",
+  "EVID-000262": "submissions/ml1-fixed-reach/README.md"
 }
