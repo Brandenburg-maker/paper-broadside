@@ -141,6 +141,7 @@ Paper Broadside is a community-maintained evidence registry for AI research. Exp
   <a href="https://github.com/464263625jxd-hue"><img src="https://avatars.githubusercontent.com/u/255931429?s=144" width="56" height="56" alt="@464263625jxd-hue" title="@464263625jxd-hue" /></a>
   <a href="https://github.com/7487"><img src="https://avatars.githubusercontent.com/u/35531877?s=144" width="56" height="56" alt="@7487" title="@7487" /></a>
   <a href="https://github.com/ArcherPeng"><img src="https://avatars.githubusercontent.com/u/5562511?s=144" width="56" height="56" alt="@ArcherPeng" title="@ArcherPeng" /></a>
+  <a href="https://github.com/AstraHan0531"><img src="https://avatars.githubusercontent.com/u/284492551?s=144" width="56" height="56" alt="@AstraHan0531" title="@AstraHan0531" /></a>
   <a href="https://github.com/Astrahan6657"><img src="https://avatars.githubusercontent.com/u/358594949?s=144" width="56" height="56" alt="@Astrahan6657" title="@Astrahan6657" /></a>
   <a href="https://github.com/Banboosu"><img src="https://avatars.githubusercontent.com/u/27681401?s=144" width="56" height="56" alt="@Banboosu" title="@Banboosu" /></a>
   <a href="https://github.com/Beey1234567"><img src="https://avatars.githubusercontent.com/u/286167812?s=144" width="56" height="56" alt="@Beey1234567" title="@Beey1234567" /></a>
