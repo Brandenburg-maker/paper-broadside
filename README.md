@@ -187,6 +187,7 @@ Paper Broadside is a community-maintained evidence registry for AI research. Exp
   <a href="https://github.com/qingpuyuzecheng123"><img src="https://avatars.githubusercontent.com/u/375123864?s=144" width="56" height="56" alt="@qingpuyuzecheng123" title="@qingpuyuzecheng123" /></a>
   <a href="https://github.com/Qiongkura"><img src="https://avatars.githubusercontent.com/u/242418147?s=144" width="56" height="56" alt="@Qiongkura" title="@Qiongkura" /></a>
   <a href="https://github.com/QSam2023"><img src="https://avatars.githubusercontent.com/u/153822504?s=144" width="56" height="56" alt="@QSam2023" title="@QSam2023" /></a>
+  <a href="https://github.com/rainbowechoes"><img src="https://avatars.githubusercontent.com/u/38370475?s=144" width="56" height="56" alt="@rainbowechoes" title="@rainbowechoes" /></a>
   <a href="https://github.com/rashawnnamita"><img src="https://avatars.githubusercontent.com/u/375502805?s=144" width="56" height="56" alt="@rashawnnamita" title="@rashawnnamita" /></a>
   <a href="https://github.com/RiffTrace"><img src="https://avatars.githubusercontent.com/u/38393946?s=144" width="56" height="56" alt="@RiffTrace" title="@RiffTrace" /></a>
   <a href="https://github.com/ROLLwind"><img src="https://avatars.githubusercontent.com/u/54061367?s=144" width="56" height="56" alt="@ROLLwind" title="@ROLLwind" /></a>
