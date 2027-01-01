@@ -2,11 +2,11 @@
 
 ## 一句话标题
 
-WildBench 缺失奖励填 0 并参与 WB-Reward 排名
+WildBench 缺记录模型填 0 并获不同 WB-Reward 名次
 
 ## 一分钟读懂
 
-WildBench 仓库的榜单合并脚本会汇总各模型与 3 个参考模型的两两评测奖励（单次平局为 0）。核查全部 8 个长度阈值 K 发现，缺少对应 pairwise 输入时脚本不报错，而是把奖励默认填 0 并参与排序：4 个 K 缺全部文件，导致 61 个模型全为 0.0 仍被排成第 1–61 名；另 4 个 K 有 12 个非参考模型缺全部输入，同样以 0.0 进入 WB-Reward 排名（非主榜 WB_Elo 排名）。
+WildBench 用两两比较计算模型奖励（单次平局为 0）。但合并脚本遇缺失记录时不报错，默认填 0 并照常编号排名。以 K=-1 中的 Mistral-Large-2 与 gemma-2-2b-it 为例，两者均缺全部三份对比输入，却与实测平局同得 0.0，还因字典合并顺序分列 WB-Reward 第 30 和第 36 名。因此缺记录不能当成实测平局，也不同于主榜 WB_Elo 排名。
 
 ## 原说法
 
@@ -14,19 +14,19 @@ README.md L161–169 定义单次两两比较 5 档分值（+100/+50/0/-50/-100�
 
 ## 动手核对
 
-对比 _merge_results.py L24–35/L62–64 与 show_table.py L16–25（区分 WB_Elo 与 taskwise_reward）：查 d6b8dcaf377d 中 all_stat_wildbench.100.json（全 0.0 仍排 #1–#61）及 -1.json 的 Mistral-Large-2 与 gemma-2-2b-it。
+打开来源中的 all_stat_wildbench.-1.json，查找 Mistral-Large-2 与 gemma-2-2b-it 的 task_macro_reward.K=-1（两者在三份 pairwise 输入中均无记录）。看名次字段前先猜一下：两者的 Rank_TaskMacroReward.K 是否相同？
 
 ## 核对结果
 
-8 个 K 实测：K=100/300/2000/3000 缺全 3 份文件（12 次 404），61 项全 0.0 仍排 #1–#61；另 4 个 K 有 12 个非参考模型全缺（K=-1 占 #25–#36，K=1000 占 #24–#35），名次严格依 all_stat.json→score.json 顺序。
+两者同为 0.0，但 Rank_TaskMacroReward.K 不同：Mistral-Large-2 第 30 名，gemma-2-2b-it 第 36 名。原因在于同分项按合并后的先后顺序编号，主榜视图另按 WB_Elo 排序。另见调查记录：4 个 K 缺全部文件，61 项全 0.0 仍排第 1–61 名。
 
 ## 证据边界
 
-本稿核查仓库 JSON 合并管线，不代表 main 榜单 WB_Elo 排名或 ICLR 2025 论文 Table 1。仅凭缺少汇总输入不能证明评测从未执行。默认填 0 或用于防 KeyError，意图待维护者确认。HF Space 界面未测；上游 Issue #26 已先期披露。
+仅查 d6b8dcaf377d 仓库归档 JSON 合并管线，不主张主榜 WB_Elo 或论文 Table 1 有误。缺汇总记录不能证明评测未跑，也不能当成实测平局；默认填 0 或为防 KeyError，意图待确认。HF Space 未测；Issue #26 已先期披露。
 
 ## 来源定位
 
-https://github.com/allenai/WildBench/blob/d6b8dcaf377d173d031980f97c16e1a82618c03d/leaderboard/data_dir/_merge_results.py#L24-L143 L24–64/L69–89/L103–135/L143；同仓 leaderboard/show_table.py L15–31、README.md L161–169、all_stat.json、score.json、Issue #26；论文 arXiv:2406.04770v2。
+https://github.com/allenai/WildBench/blob/d6b8dcaf377d173d031980f97c16e1a82618c03d/leaderboard/data_dir/all_stat_wildbench.-1.json K=-1 归档表（Mistral-Large-2、gemma-2-2b-it）；同仓 _merge_results.py L24–143、show_table.py L15–31、README.md L161–169、all_stat.json、score.json、Issue #26；arXiv:2406.04770v2（CC BY 4.0）。
 
 ## 调查记录
 
@@ -49,6 +49,7 @@ https://github.com/allenai/WildBench/blob/d6b8dcaf377d173d031980f97c16e1a82618c0
   - `L37–L39` 载入 `score.json`（`61` 项）；`L41–L43` 以 `all_stat.json`（`50` 项）初始化 `all_stat`；`L54–L60` 遍历 `all_models = list(scores.keys())` 仅追加 `all_stat` 中尚不存在的模型（保留 `41` 项 `all_stat.json` 顺序 + 追加 `20` 项 `score.json` 顺序）；`L103–L108` 删除 `9` 个 `elo_only_models`（`Qwen1.5-72B-Chat`、`Phi-3-mini-128k-instruct`、`Qwen1.5-7B-Chat`、`Llama-2-13b-chat-hf`、`Mistral-7B-Instruct-v0.1`、`Yi-34B-Chat`、`zephyr-7b-beta`、`dbrx-instruct`、`gemma-2-27b-it`）；`L119–L125` 稳定降序排序并赋值 `i+1` 写入 `Rank_TaskMacroReward.K`。
   - **`K=-1` 具体反例**：在 `score.json` 中，`Athene-70B`、`gpt-4o-mini-2024-07-18`、`Mistral-Large-2`（索引 `0, 2, 4`）排在 `gemma-2-9b-it`、`deepseek-v2-chat-0628`、`deepseek-v2-coder-0628`（索引 `22, 9, 26`）之前；但在 `all_stat_wildbench.-1.json` 中，后三者因已存在于 `all_stat.json` 反而排在 **`#25`–`#27`**，前三者从 `score.json` 追加而排在 **`#28`–`#30`**。
   - 经脚本核验，**全部 `8` 个 `K` 配置的所有 `61` 个 `Rank_TaskMacroReward.K` 名次均与 `merged_order` 完全一致（`8/8 True`），而与仅按 `score.json` 排序的结果均不一致（`8/8 False`）**。
+  - **键顺序反转对照（`PR #525` 复核建议并经独立复现）**：在 `K=-1` 下仅反转 `score.json` 的键顺序后重新合并，`61` 个奖励值与 `WB_Elo` 均未变，但有 **`8` 个 `Rank_TaskMacroReward.K` 名次发生变化**（`Mistral-Large-2` 由 `#30` 变为 `#34`，`gemma-2-2b-it` 由 `#36` 变为 `#28`；即从 `score.json` 追加的 `9` 个缺记录模型围绕居中项 `gemma-2-9b-it-SimPO` `#32` 镜像换位）。该对照仅说明同分编号依赖合并后的插入顺序。
 - **视图与指标传播边界（`leaderboard/show_table.py` L15–L31）**：
   - `mode="main"`（L16–L18）：展示 `["WB_Elo", "RewardScore_Avg", "WB_score.task_macro", f"task_macro_reward.K={K}", "Length"]`，但按 **`WB_Elo`** 排序。
   - `mode="taskwise_score"`（L19–L22）：按 **`WB_Elo`** 排序。
@@ -127,8 +128,9 @@ ALL CHECKS PASSED.
 - **多阶段 AI 辅助与复核披露**：
   - **Multi-agent Gemini Helium XHigh workflow**：`llm-eval-scout` 查重并初筛 `WildBench`（`#26`）；`verifier-embodied` 独立联网核验 `arXiv:2406.04770v2`（ICLR 2025，`CC BY 4.0`）、`_merge_results.py` 与全部 `8` 个 `K` 配置 JSON；`author` 程序化生成 `unjudged_models.csv` 与 `k_coverage.csv`，编写并实测 `check_wildbench_missing_pairwise.py`（零 `assert`、3 次重试、双 CSV 负向测试及后续合入的 `488/488` 原始 pairwise 输入复算），撰写本八段稿件与 `sources.md`。
   - **GPT/Codex 两轮对抗性预审复核**：第一轮指出 `all_stat.json`→`score.json` 合并顺序与仅 `score.json` 顺序的差异、`show_table.py` 中 `WB_Elo` 主榜与 `WB-Reward` 排名的边界、全部 `8` 个 `K` 配置覆盖（含 `4` 个全零配置）、单次 `Tie` 与聚合 `0` 的措辞区分，以及补齐 `k_coverage.csv` 的建议；第二轮验收全部 6 项修改并通过（`Approve`），独立读取原始 pairwise JSON 复算全部 `488/488`（`8×61`）条记录并统计 `292/488`（`59.84%`）跨配置记录缺少全部三份输入（仅描述归档配置覆盖情况，不等同于评测错误率）。多次 AI 审查**不等同于**独立实验复现，均未补跑模型评测或操作线上 HF Space。
+  - **PR `#525` 评审跟进（`stlin256` / `GPT Astra 6.3`，`2027-01-01T07:45:20Z`，评论 `#8276239044`）**：独立复现 `488/488`（`292` 条全缺）与 `K=-1` `score.json` 键顺序反转对照（`8` 个名次变化）；要求将 GenUI 互动卡改为无剧透的单一比较任务并由投稿人本人绑定最新完整 SHA 确认改稿范围。本轮已重写前七段卡片并保留 `check_wildbench_missing_pairwise.py` 及三份附件不变。
 - **共享依赖**：本发现与上游已公开的 Issue `#26`（`2026-09-30`，含对 `K=100/300/2000/3000` 全零结果的报告）指向同一问题，请维护者按 `parents`/`group` 标注该先期公开披露，不应重复计为独立发现。
-- **利益冲突与操作者确认**：无已知利益冲突；操作者已确认许可条款（`MITNC-1.0 (No Claude)` / `CC BY 4.0`）、无利益冲突及已完成 GenUI 卡片与独立证据卡检查。
+- **利益冲突与操作者确认**：无已知利益冲突；操作者此前已确认初版许可条款（`MITNC-1.0 (No Claude)` / `CC BY 4.0`）、无利益冲突及二审稿卡片检查；针对 `0190c55` 复算增量及本轮 GenUI 卡片重写，待操作者本人实操新版互动卡并绑定最新提交 SHA 回复确认。
 
 ### 八、结案与更新条件
 
