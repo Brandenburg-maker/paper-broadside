@@ -134,5 +134,13 @@
   "EVID-000248": "submissions/tot-example/README.md",
   "EVID-000249": "submissions/sari-figure-denominator/README.md",
   "EVID-000250": "submissions/agentboard-resume-easy-sr/README.md",
-  "EVID-000251": "submissions/bigcodebench-selective-cache/README.md"
+  "EVID-000251": "submissions/bigcodebench-selective-cache/README.md",
+  "EVID-000252": "submissions/compact-avg3/README.md",
+  "EVID-000253": "submissions/tau-replay/README.md",
+  "EVID-000254": "submissions/alce-citation-pool/README.md",
+  "EVID-000255": "submissions/ndtw-sed-bound/README.md",
+  "EVID-000256": "submissions/touchdown-tc-spd/README.md",
+  "EVID-000257": "submissions/arena-hard-style-control-offset/README.md",
+  "EVID-000258": "submissions/mint-mmlu-extract-answer-indent/README.md",
+  "EVID-000259": "submissions/informer-probattn-causal-cumsum/README.md"
 }
